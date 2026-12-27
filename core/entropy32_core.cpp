@@ -28,13 +28,13 @@ uint8_t  cpmSecondsElapsed   = 0;  // caps at CPM_WINDOW_SECONDS; used to scale 
 
 volatile uint8_t  entropyPool[RAW_POOL_BITS / 8]; // bit-packed raw pool
 volatile uint16_t poolBitIndex   = 0;
-volatile unsigned long lastPulseMicros = 0;
+volatile uint32_t lastPulseMicros = 0;   // micros() is 32-bit; uint32_t keeps host tests exact
 // Non-overlapping pairing state: each interval feeds exactly one
 // comparison, so the first interval of a pair is held here until the
 // second arrives, then both are discarded (tie or not) before the next
 // pair starts. This is what keeps adjacent output bits from sharing an
 // input interval - see the "Entropy method" note at the top of this file.
-volatile unsigned long firstInterval = 0;
+volatile uint32_t firstInterval = 0;
 volatile bool haveFirstInterval = false;
 
 // ---------------- Entropy health tests ----------------
@@ -103,9 +103,9 @@ void runHealthChecks(uint8_t bit) {
 // ===== geigerISR (moved verbatim from the sketches) =====
 void geigerISR() {
   totalPulseCount++;
-  unsigned long now = micros();
+  uint32_t now = micros();
   if (lastPulseMicros != 0) {
-    unsigned long interval = now - lastPulseMicros;
+    uint32_t interval = now - lastPulseMicros; // wraps correctly across micros() overflow
     if (interval >= MIN_INTERVAL_US) {
       if (!haveFirstInterval) {
         firstInterval = interval;
@@ -296,18 +296,18 @@ void formatCPM(uint32_t cpm, char* out) {
   else if (cpm >= 1000UL)       { suffix = "K"; divisor = 1000UL; }
 
   if (divisor == 1) {
-    sprintf(out, "%lu", cpm); // 0-999, no suffix, max 3 chars
+    sprintf(out, "%lu", (unsigned long)cpm); // 0-999, no suffix, max 3 chars
     return;
   }
 
   uint32_t whole = cpm / divisor;
   if (whole >= 100) {
     // 3-digit whole + suffix = 4 chars; adding a decimal here would hit 6, so we drop it.
-    sprintf(out, "%lu%s", whole, suffix);
+    sprintf(out, "%lu%s", (unsigned long)whole, suffix);
   } else {
     // Up to "99.9K" = 5 chars, exactly fits the field.
     uint32_t frac = ((cpm % divisor) * 10) / divisor;
-    sprintf(out, "%lu.%lu%s", whole, frac, suffix);
+    sprintf(out, "%lu.%lu%s", (unsigned long)whole, (unsigned long)frac, suffix);
   }
 }
 
