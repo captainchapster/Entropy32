@@ -1,3 +1,7 @@
+/*
+ * THE ONLY COPY TO EDIT IS core/sha256.cpp in the repository root;
+ * tools/sync_core.py copies it into each seed generator's firmware folder.
+ */
 #include <Arduino.h>
 #include <avr/pgmspace.h>
 #include "sha256.h"
