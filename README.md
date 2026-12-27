@@ -54,9 +54,13 @@ Pseudo-random number generators are deterministic — given the same seed, they 
 
 The Arduino sketch (`entropy32.ino`) and its accompanying `.h`/`.cpp` files must remain in the same top-level folder for the Arduino IDE to compile correctly — it doesn't recurse into subfolders for sketch code. Open `entropy32.ino` in the Arduino IDE, verify your board settings for the ATmega328P, and flash as normal.
 
-## Validation
+## Health tests and entropy assessment
 
-Entropy quality is being validated against the [NIST SP 800-90B](https://csrc.nist.gov/publications/detail/sp/800-90b/final) methodology for entropy sources used in random bit generation.
+The firmware runs the two minimal continuous health tests [NIST SP 800-90B](https://csrc.nist.gov/publications/detail/sp/800-90b/final) requires of a noise source — a Repetition Count Test (cutoff 21) and an Adaptive Proportion Test (512-bit window, cutoff 311), both set for a false-alarm rate of 2⁻²⁰ assuming 1 bit of min-entropy per bit (see `runHealthChecks()` in `entropy32.ino`). If either trips at any point before the seed is generated, including while the seed-length menu is open, the device halts instead of generating a seed. Runtime health tests only catch a stuck or badly degraded source. They do not show that the source has enough entropy.
+
+The APT cutoff was 328 before this revision. That value came from a normal approximation with the wrong z-score: it gave a false-alarm rate of about 2⁻³³, not the 2⁻²⁰ stated, and so a less sensitive test. 311 is the exact binomial cutoff.
+
+**No SP 800-90B entropy assessment has been run on this board.** The [Entropy32 Plus README](https://github.com/captainchapster/Entropy32-Plus/blob/892401a/README.md#health-tests-and-entropy-assessment) has one for the same bit derivation, captured with the Entropy32 Recorder from one GMC-320S and source. Its results describe that setup and may not carry over to this board, your tube or your source.
 
 ## Acknowledgements
 
