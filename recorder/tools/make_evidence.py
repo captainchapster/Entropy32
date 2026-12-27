@@ -21,12 +21,12 @@ On Windows, ea_non_iid (a Linux build) runs inside WSL automatically.
 Intermediate files live in a temporary directory - nothing is left in
 tools/ except the raw capture you started from.
 
-Settings come from setup.json in the repo root (see its "manifest",
+Settings come from recorder/setup.json (see its "manifest",
 "check_edges" and "tools" sections); flags override it.
 
 Usage:
-    python tools/make_evidence.py
-    python tools/make_evidence.py --raw tools/raw_edges.csv --capture-id 2026-11-20a
+    python recorder/tools/make_evidence.py
+    python recorder/tools/make_evidence.py --raw recorder/tools/raw_edges.csv --capture-id 2026-11-20a
 """
 import argparse
 import json
@@ -38,7 +38,9 @@ import sys
 import tempfile
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(TOOLS)
+REPO = os.path.dirname(TOOLS)               # recorder/
+ROOT = os.path.dirname(REPO)                # repository root
+EVIDENCE = os.path.join(ROOT, "evidence")   # where packages are kept
 sys.path.insert(0, TOOLS)
 from derive_evidence import detect_provenance, edge_times, write_derived  # noqa: E402
 from package_evidence import PINNED_NIST_COMMIT, PINNED_NIST_VERSION  # noqa: E402
@@ -111,7 +113,7 @@ def next_capture_id(status):
     if not date:
         die("capture_status has no capture_start_utc - pass --capture-id")
     for letter in string.ascii_lowercase:
-        if not os.path.exists(os.path.join(REPO, f"entropy32_sp80090b_{date}{letter}")):
+        if not os.path.exists(os.path.join(EVIDENCE, f"entropy32_sp80090b_{date}{letter}")):
             return f"{date}{letter}"
     die(f"no free capture id for {date} - pass --capture-id")
 
@@ -164,7 +166,7 @@ def main():
         die("need ea_non_iid - set setup.json tools.ea_non_iid or pass --ea-non-iid")
 
     capture_id = args.capture_id or next_capture_id(status)
-    out_dir = os.path.join(REPO, f"entropy32_sp80090b_{capture_id}")
+    out_dir = os.path.join(EVIDENCE, f"entropy32_sp80090b_{capture_id}")
     if os.path.exists(out_dir):
         die(f"{out_dir} already exists - packages are immutable; pick another --capture-id")
 
@@ -242,7 +244,7 @@ def main():
     if run_py("verify_evidence.py", out_dir, "--firmware-dir", firmware_dir) != 0:
         die(f"{out_dir} did NOT verify - don't commit it; see the FAIL lines above")
 
-    rel = os.path.relpath(out_dir, REPO)
+    rel = os.path.relpath(out_dir, ROOT)
     print(f"\nDone. To record it:\n  git add {rel}\n  git commit -m \"Add capture {capture_id}\"")
 
 

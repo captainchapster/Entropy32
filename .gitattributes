@@ -2,3 +2,11 @@
 # Never let core.autocrlf rewrite their line endings on commit or
 # checkout, or the stored files stop matching their own digests.
 evidence/entropy32_sp80090b_*/** -text
+
+# Firmware sources are hashed for evidence provenance (derive_evidence.py
+# fingerprints the checked-out .ino; verify_evidence.py reads the committed
+# one), so keep them LF in every working copy, Windows included. The
+# Arduino IDE builds LF sources fine.
+*.ino text eol=lf
+*.h   text eol=lf
+*.cpp text eol=lf

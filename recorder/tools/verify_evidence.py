@@ -32,7 +32,7 @@ Checks, in order:
 
 Optional, slower or needing extra checkouts:
 
-  --firmware-dir ../entropy32_plus
+  --firmware-dir entropy32_plus/firmware/entropy32_plus
       checks the Entropy32 firmware the derivation claims to match
       (entropy32_firmware_blob_sha, source_commit)
   --ea-non-iid PATH
@@ -45,9 +45,9 @@ Exit status is 0 if nothing FAILed, 1 otherwise. WARN lines don't fail
 the package but are worth reading.
 
 Usage:
-    python tools/verify_evidence.py entropy32_sp80090b_2026-10-03a
-    python tools/verify_evidence.py entropy32_sp80090b_2026-10-03a \\
-        --firmware-dir ../entropy32_plus \\
+    python recorder/tools/verify_evidence.py evidence/entropy32_sp80090b_2026-10-03a
+    python recorder/tools/verify_evidence.py evidence/entropy32_sp80090b_2026-10-03a \\
+        --firmware-dir entropy32_plus/firmware/entropy32_plus \\
         --ea-non-iid ~/SP800-90B_EntropyAssessment/cpp/ea_non_iid
 """
 import argparse
@@ -310,7 +310,7 @@ def check_manifest(pkg, manifest, status, report, raw_rows, r):
                     f"{PINNED_NIST_VERSION} @ {PINNED_NIST_COMMIT[:12]}")
 
     recorder_ino = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
-                                "entropy32_recorder.ino")
+                                "firmware", "entropy32_recorder", "entropy32_recorder.ino")
     recorded = manifest.get("recorder_firmware_hash")
     if recorded and os.path.isfile(recorder_ino) and sha256_file(recorder_ino) != recorded:
         r.info(sec, "this checkout's entropy32_recorder.ino differs from the recorder "
@@ -364,6 +364,19 @@ def check_derivation(pkg, times, report, r):
                 f"{k} {report.get(k)!r} -> {fresh[k]!r}" for k in changed))
 
 
+# Repositories renamed on GitHub. GitHub redirects the old URL, so a package
+# recorded against the old name and a checkout of the new one are the same
+# repository and shouldn't warn.
+RENAMED_REPOSITORIES = {
+    "https://github.com/captainchapster/Entropy32-Plus.git":
+        "https://github.com/captainchapster/Entropy32.git",
+}
+
+
+def same_repository(url):
+    return RENAMED_REPOSITORIES.get(url, url)
+
+
 def check_firmware(firmware_dir, report, r):
     """The .ino at the commit the derivation claims - read from git, so
     the checkout can be on any branch/commit."""
@@ -374,10 +387,18 @@ def check_firmware(firmware_dir, report, r):
         r.fail(sec, f"expected exactly one .ino in {firmware_dir}, found {len(inos)}")
         return
     name = os.path.basename(inos[0])
-    try:
-        blob = subprocess.run(["git", "show", f"{commit}:{name}"], cwd=firmware_dir,
-                              capture_output=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
+    # Try the sketch's path in this checkout ("./" = relative to firmware_dir),
+    # then the repository root: before the per-board layout every sketch
+    # lived at the root, so older packages (e.g. 2b9893a) pin it there.
+    blob = None
+    for spec in (f"{commit}:./{name}", f"{commit}:{name}"):
+        try:
+            blob = subprocess.run(["git", "show", spec], cwd=firmware_dir,
+                                  capture_output=True, check=True).stdout
+            break
+        except (OSError, subprocess.CalledProcessError):
+            continue
+    if blob is None:
         r.fail(sec, f"{firmware_dir} has no commit {commit} with {name} "
                     "(fetch it, or point at the right repository)")
         return
@@ -386,7 +407,7 @@ def check_firmware(firmware_dir, report, r):
             f"{name} at {commit[:12]} does not match entropy32_firmware_blob_sha - "
             "the derivation's filter/pairing rules may not be this firmware's")
     remote = git_output(["remote", "get-url", "origin"], firmware_dir)
-    if remote != report.get("source_repo"):
+    if same_repository(remote) != same_repository(report.get("source_repo")):
         r.warn(sec, f"checkout's origin is {remote}, the derivation claims "
                     f"{report.get('source_repo')}")
 
@@ -505,7 +526,7 @@ def main():
     p.add_argument("package", help="an entropy32_sp80090b_<capture-id>/ directory")
     p.add_argument("--firmware-dir",
                    help="local checkout of the Entropy32 firmware the derivation "
-                        "claims to match (e.g. ../entropy32_plus)")
+                        "claims to match (e.g. entropy32_plus/firmware/entropy32_plus)")
     p.add_argument("--ea-non-iid",
                    help="path to a built ea_non_iid to re-run NIST and compare "
                         "(POSIX paths run under WSL on Windows)")

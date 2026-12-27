@@ -142,7 +142,8 @@ def main():
             json.dump({"capture_status": "unknown"}, f, indent=2)
             f.write("\n")
 
-    recorder_ino = os.path.join(os.path.dirname(__file__), "..", "entropy32_recorder.ino")
+    recorder_ino = os.path.join(os.path.dirname(__file__), "..", "firmware",
+                            "entropy32_recorder", "entropy32_recorder.ino")
     recorder_firmware_hash = sha256_file(recorder_ino) if os.path.exists(recorder_ino) else None
 
     toolchain_lines = [
