@@ -9,18 +9,21 @@ factor), for recording raw entropy source data.
 This is a **separate board from Entropy32 / Entropy32 Plus**, not a mode or
 alternate firmware of it. It does not generate seeds or any conditioned
 output. Its only job is to capture raw, unconditioned edge timing data from
-the entropy source (Geiger tube + LM393 comparator) so it can be run through
-statistical test suites (e.g. NIST STS) to validate the quality of the
-entropy source itself, before that source is trusted for use in Entropy32
-Plus's seed generation.
+the entropy source (Geiger tube + LM393 comparator) so it can be assessed
+with the NIST SP 800-90B entropy estimators, before that source is trusted
+for seed generation on Entropy32 or Entropy32 Plus.
 
-## Repository layout
+It lives in the `recorder/` folder of the [Entropy32 repository](../README.md),
+alongside the two seed generators. Its evidence packages are kept in the
+repository's [`evidence/`](../evidence/) folder.
+
+## Folder layout
 
 - **`entropy32_evidence_protocol.md`** — the SP 800-90B reproducible
   evidence protocol these tools implement: capture requirements, the
   raw/derived evidence package layout, exact firmware reconstruction
   semantics, and the pinned NIST toolchain invocation.
-- **`entropy32_recorder.ino`** — the recorder's firmware. It timestamps
+- **`firmware/entropy32_recorder/entropy32_recorder.ino`** — the recorder's firmware. It timestamps
   every rising edge on D2 (post-LM393 comparator output) and streams
   `edge_index,timestamp_us` CSV rows over serial. It does no filtering,
   interval pairing, or SHA-256 conditioning by design — it's for capturing
@@ -60,7 +63,7 @@ Plus's seed generation.
   producing the protocol's `derived/` package — `all_intervals_us.csv`,
   `firmware_accepted_intervals_us.csv`, `comparison_bits.bin`,
   `derivation_report.json`.
-  `python tools/derive_evidence.py tools/raw_edges.csv --out-dir tools/derived --source-dir ../entropy32_plus`.
+  `python tools/derive_evidence.py tools/raw_edges.csv --out-dir tools/derived --source-dir ../entropy32_plus/firmware/entropy32_plus`.
   `comparison_bits.bin` is ready for `ea_non_iid -i -v comparison_bits.bin 1`
   (bits_per_symbol=1, per the protocol's §8 — not a byte-per-symbol
   truncation). `--source-dir` (optional but recommended) points at a local
@@ -97,7 +100,7 @@ files under `KiCad/production/`.
 
 ## Usage
 
-All commands below run from the repo root (`entropy32_recorder/`).
+All commands below run from this `recorder/` folder of the Entropy32 repository.
 
 ### Verifying a published package
 
@@ -105,7 +108,7 @@ If you're checking someone else's result, this is the only command you
 need (Python 3.8+, no dependencies):
 
 ```
-python tools/verify_evidence.py entropy32_sp80090b_2026-10-03a
+python tools/verify_evidence.py ../evidence/entropy32_sp80090b_2026-10-03a
 ```
 
 It checks every file against `SHA256SUMS`, checks the raw capture's
@@ -118,13 +121,12 @@ protocol's 1,000,000-sample gate), or `FAILED`, and exits non-zero on
 failure. Two optional, slower checks:
 
 ```
-python tools/verify_evidence.py entropy32_sp80090b_2026-10-03a \
-  --firmware-dir ../entropy32_plus \
+python tools/verify_evidence.py ../evidence/entropy32_sp80090b_2026-10-03a \
+  --firmware-dir ../entropy32_plus/firmware/entropy32_plus \
   --ea-non-iid ~/SP800-90B_EntropyAssessment/cpp/ea_non_iid
 ```
 
-`--firmware-dir` (any clone of
-[Entropy32-Plus](https://github.com/captainchapster/Entropy32-Plus))
+`--firmware-dir` (the seed-generator firmware in this repository)
 confirms the firmware at the commit the derivation claims is the one whose
 hash is recorded. `--ea-non-iid` re-runs NIST (built as below) and
 requires identical output; on Windows a `~/...` or `/...` path runs inside
@@ -132,9 +134,11 @@ WSL automatically.
 
 ### One-time setup for recording
 
-1. Flash `entropy32_recorder.ino` to the board, and `pip install pyserial`.
-2. Clone the Entropy32 firmware next to this repo, so the derivation can
-   be pinned to it: `git clone https://github.com/captainchapster/Entropy32-Plus.git ../entropy32_plus`
+1. Flash `firmware/entropy32_recorder/entropy32_recorder.ino` to the board,
+   and `pip install pyserial`.
+2. Nothing to clone for the firmware: the derivation is pinned to the
+   seed-generator firmware in this same repository (`setup.json` points at
+   `../entropy32_plus/firmware/entropy32_plus`).
 3. Build the pinned NIST tool. `ea_non_iid` is a Linux build — on Windows
    use [WSL](https://learn.microsoft.com/en-us/windows/wsl/install)
    (`wsl --install`, one-time) and run this inside it:
@@ -150,7 +154,7 @@ WSL automatically.
    ```
 
 4. Edit [`setup.json`](setup.json): `tools` points at the firmware
-   checkout and the built `cpp/ea_non_iid`; `manifest` describes your rig
+   folder and the built `cpp/ea_non_iid`; `manifest` describes your rig
    (detector, source, environment — `null` for anything unknown, never a
    guess); `check_edges.dead_time_ns` is your detector's dead time, if
    known. These are written into every package, so you describe the
@@ -183,7 +187,8 @@ WSL automatically.
    Windows), packaging and verification, recording the NIST tool's commit
    and compiler from the build itself. It refuses to package an
    incomplete capture or an unpinned/modified NIST build. The package is
-   named from the capture's start date, e.g. `entropy32_sp80090b_2026-11-20a/`.
+   named from the capture's start date and written to the repository's
+   `evidence/` folder, e.g. `../evidence/entropy32_sp80090b_2026-11-20a/`.
 3. Commit the package directory it prints. Once committed it's immutable
    — never edit it; a new capture gets a new package.
 
@@ -194,14 +199,14 @@ yourself, e.g. to inspect an intermediate result:
 
 ```
 python tools/check_edges.py tools/raw_edges.csv --dead-time-ns 720000
-python tools/derive_evidence.py tools/raw_edges.csv --out-dir tools/derived --source-dir ../entropy32_plus
+python tools/derive_evidence.py tools/raw_edges.csv --out-dir tools/derived --source-dir ../entropy32_plus/firmware/entropy32_plus
 # in WSL, from SP800-90B_EntropyAssessment/cpp, save stdout/stderr/exit status verbatim:
-./ea_non_iid -i -v /mnt/d/Programming/entropy32_recorder/tools/derived/comparison_bits.bin 1
+./ea_non_iid -i -v /mnt/<drive>/<path-to-entropy32>/recorder/tools/derived/comparison_bits.bin 1
 python tools/package_evidence.py --raw tools/raw_edges.csv --derived-dir tools/derived \
   --capture-id <id> --setup setup.json --nist-command "<exact command>" \
   --nist-stdout <file> --nist-stderr <file> --nist-exit-status <n> \
-  --nist-compiler-version "<compiler>"
-python tools/verify_evidence.py entropy32_sp80090b_<id>
+  --nist-compiler-version "<compiler>" --out-dir ../evidence/entropy32_sp80090b_<id>
+python tools/verify_evidence.py ../evidence/entropy32_sp80090b_<id>
 ```
 
 ## Known limitations / best practices for a full campaign
@@ -229,5 +234,5 @@ python tools/verify_evidence.py entropy32_sp80090b_<id>
 
 ## License
 
-- Firmware and software (`entropy32_recorder.ino`, `tools/`): [MIT](LICENSE)
-- Hardware (`KiCad/`): [CERN-OHL-S v2](LICENSE-HARDWARE)
+- Firmware and software (`firmware/`, `tools/`): [MIT](../LICENSE)
+- Hardware (`KiCad/`): [CERN-OHL-S v2](../LICENSE-HARDWARE)

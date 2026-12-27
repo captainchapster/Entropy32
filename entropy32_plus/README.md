@@ -63,16 +63,17 @@ I have included a custom designed basic case which you can 3d print to protect y
 
 ## Repository contents
 
+This board lives in the `entropy32_plus/` folder of the [Entropy32 repository](../README.md), alongside the DIP board and the Recorder. Paths below are relative to `entropy32_plus/`.
+
 | File | Purpose |
 |---|---|
-| `entropy32_plus.ino` | Main firmware — state machine, entropy capture, and UI logic |
-| `sha256.h` / `sha256.cpp` | SHA-256 implementation used to condition raw entropy |
-| `bip39_wordlist.h` | BIP39 English wordlist, compiled into firmware |
-| `button.h` | Button state struct used by the debounce logic |
-| `logo_bitmap.h` | Boot splash bitmap, compiled into firmware |
-| `tools/english.txt` | Source BIP39 wordlist |
-| `tools/generate_wordlist.py` | Script to regenerate `bip39_wordlist.h` from `english.txt` |
-| `tools/generate_logo_bitmap.py` | Script to regenerate `logo_bitmap.h` from a rendered image |
+| `firmware/entropy32_plus/entropy32_plus.ino` | Main firmware — OLED screens, menu state machine and wordlist lookup |
+| `firmware/entropy32_plus/entropy32_core.h` / `.cpp` | Entropy capture, health tests, button input and BIP39 derivation, shared with the DIP board. A copy of [`core/`](../core/) — edit `core/`, not this copy |
+| `firmware/entropy32_plus/sha256.h` / `.cpp` | SHA-256 used to condition raw entropy (also a copy of `core/`) |
+| `firmware/entropy32_plus/bip39_wordlist.h` | BIP39 English wordlist, compiled into firmware |
+| `firmware/entropy32_plus/logo_bitmap.h` | Boot splash bitmap, compiled into firmware |
+| `tools/generate_wordlist.py` | Regenerates `bip39_wordlist.h` from [`core/bip39_english.txt`](../core/bip39_english.txt) |
+| `tools/generate_logo_bitmap.py` | Regenerates `logo_bitmap.h` from a rendered image |
 | `KiCad/...` | Schematics, PCB and other files |
 | `KiCad/production/...` | Fabrication data: bom, zipped fab files, and positions etc |
 | `enclosures/...` | 3D print files for cases & enclosures |
@@ -81,7 +82,7 @@ I have included a custom designed basic case which you can 3d print to protect y
 
 ![Entropy32 schematic](images/schematic.svg)
 
-The Arduino sketch (`entropy32_plus.ino`) and its accompanying `.h`/`.cpp` files must remain in the same top-level folder for the Arduino IDE to compile correctly — it doesn't recurse into subfolders for sketch code. Open `entropy32_plus.ino` in the Arduino IDE, verify your board settings for the ATmega328P, and flash as normal.
+Open `firmware/entropy32_plus/entropy32_plus.ino` in the Arduino IDE, verify your board settings for the ATmega328P, and flash as normal. Everything the sketch needs is in that folder: the Arduino IDE only compiles files in the sketch's own folder, which is why it carries copies of the shared `core/` files.
 
 Use the KiCad files to tailor the board to your liking before fabrication or use the premade production files to order your board and/or pick and place from your preferred fabrication plant i.e. JLCPCB or PCB Way etc.
 
@@ -91,14 +92,14 @@ A freshly fabricated board has a blank ATmega328P — there's no bootloader on i
 
 1. **Wire up an ISP programmer.** Either a second Arduino running the `ArduinoISP` example sketch, or a dedicated programmer such as a USBasp, connected to the ICSP header. If using a USBasp, make sure it's set to 5V logic to match this board.
 2. **Burn the bootloader.** In the Arduino IDE, select **Arduino Uno** or **Arduino Nano** as the board type (either is a stand-in for a bare ATmega328P at this stage), select your ISP programmer under Tools → Programmer, and run **Tools → Burn Bootloader**. This also sets the fuses for running off the board's 16MHz external crystal rather than the internal oscillator.
-3. **Flash the firmware.** With the bootloader in place and the board running at 16MHz external clock, open `entropy32_plus.ino` and upload it via **Sketch → Upload Using Programmer** (still through the same ISP connection — the board has no onboard USB-serial chip for a normal serial upload).
+3. **Flash the firmware.** With the bootloader in place and the board running at 16MHz external clock, open `firmware/entropy32_plus/entropy32_plus.ino` and upload it via **Sketch → Upload Using Programmer** (still through the same ISP connection — the board has no onboard USB-serial chip for a normal serial upload).
 
 ## Flash footprint
 
-Geiger pulse capture, the SP 800-90B runtime health tests, SHA-256 conditioning, the full BIP39 wordlist, the OLED driver, and the entire menu/boot UI all fit on the ATmega328P's 32KB of flash — with 292 bytes to spare (Arduino Nano, ATmega328P old-bootloader profile; avr-gcc 7.3.0, Arduino AVR core 1.8.7):
+Geiger pulse capture, the SP 800-90B runtime health tests, SHA-256 conditioning, the full BIP39 wordlist, the OLED driver, and the entire menu/boot UI all fit on the ATmega328P's 32KB of flash — with 390 bytes to spare (Arduino Nano, ATmega328P old-bootloader profile; avr-gcc 7.3.0, Arduino AVR core 1.8.7):
 
 ```
-Sketch uses 30428 bytes (99%) of program storage space. Maximum is 30720 bytes.
+Sketch uses 30330 bytes (98%) of program storage space. Maximum is 30720 bytes.
 Global variables use 1059 bytes (51%) of dynamic memory, leaving 989 bytes for local variables. Maximum is 2048 bytes.
 ```
 
@@ -107,7 +108,7 @@ Breakdown of where it all goes, pulled from the compiled `.elf` with `avr-size`/
 | Symbol | Bytes | What it is |
 |---|---|---|
 | `BIP39_WORDLIST_BLOB` | 13,117 | The official 2048-word BIP39 English wordlist |
-| `main` (loop + inlined UI code) | 3,074 | State machine, screen drawing, menu logic |
+| `main` (loop + inlined UI code) | 2,920 | State machine, screen drawing, menu logic |
 | `SHA256::transform` | 2,290 | The SHA-256 compression function |
 | `vfprintf` | 948 | Pulled in by `snprintf`, used for CPM/ETA/progress formatting |
 | `u8x8_font_5x7_r` | 764 | Built-in OLED font glyph table |
@@ -115,11 +116,11 @@ Breakdown of where it all goes, pulled from the compiled `.elf` with `avr-size`/
 | `LOGO_BITMAP` | 384 | Boot splash bitmap |
 | `K` (SHA-256 round constants) | 256 | Fixed SHA-256 round constants |
 
-The wordlist alone is 43% of the chip. Adafruit_GFX + Adafruit_SSD1306 don't fit alongside it — see the note in `entropy32_plus.ino` — which is why the firmware talks to the display through U8x8's text-only mode instead.
+The wordlist alone is 43% of the chip. Adafruit_GFX + Adafruit_SSD1306 don't fit alongside it — see the note in `firmware/entropy32_plus/entropy32_plus.ino` — which is why the firmware talks to the display through U8x8's text-only mode instead.
 
 ## Health tests and entropy assessment
 
-The firmware runs the two minimal continuous health tests NIST SP 800-90B requires of a noise source at runtime — a Repetition Count Test (cutoff 21) and an Adaptive Proportion Test (512-bit window, cutoff 311), both set for a false-alarm rate of 2⁻²⁰ assuming 1 bit of min-entropy per bit (see `runHealthChecks()` in `entropy32_plus.ino`). If either trips at any point before the seed is generated, including while the seed-length menu is open, the device halts instead of generating a seed. Runtime health tests only catch a stuck or badly degraded source. They do not show that the source has enough entropy.
+The firmware runs the two minimal continuous health tests NIST SP 800-90B requires of a noise source at runtime — a Repetition Count Test (cutoff 21) and an Adaptive Proportion Test (512-bit window, cutoff 311), both set for a false-alarm rate of 2⁻²⁰ assuming 1 bit of min-entropy per bit (see `runHealthChecks()` in [`core/entropy32_core.cpp`](../core/entropy32_core.cpp)). If either trips at any point before the seed is generated, including while the seed-length menu is open, the device halts instead of generating a seed. Runtime health tests only catch a stuck or badly degraded source. They do not show that the source has enough entropy.
 
 The APT cutoff was 328 before this revision. That value came from a normal approximation with the wrong z-score: it gave a false-alarm rate of about 2⁻³³, not the 2⁻²⁰ stated, and so a less sensitive test. 311 is the exact binomial cutoff.
 
@@ -152,7 +153,7 @@ What this does and doesn't show:
 - It is an entropy assessment, not NIST certification or formal validation.
 - Replaying the firmware's runtime health tests over the 999,999 assessed bits: the APT never trips (the highest same-value count in any window is 301, against a cutoff of 311). The RCT trips twice, on runs of 26 and 24 ones, so a device fed this exact stream would have halted twice and needed a power cycle. For fair coin flips about 0.48 such runs are expected in this many bits, so seeing two is somewhat unusual (p ≈ 0.08) but within chance. The intervals behind both runs look like ordinary decay, with no sign of double-triggering. This replay is not part of `verify_evidence.py`.
 
-The raw edges, derived bits, full tool output, manifest and SHA-256 checksums are all published in the [evidence directory](https://github.com/captainchapster/Entropy32-Recorder/tree/d126967329e564d2764d65eb4a7c00ae7588aace/entropy32_sp80090b_2026-10-03a). Running `python tools/verify_evidence.py entropy32_sp80090b_2026-10-03a` in that repository re-derives the bits from the raw edges and checks every count and hash.
+The raw edges, derived bits, full tool output, manifest and SHA-256 checksums are all published in the [evidence directory](https://github.com/captainchapster/Entropy32-Recorder/tree/d126967329e564d2764d65eb4a7c00ae7588aace/entropy32_sp80090b_2026-10-03a). The same package is kept in this repository at [`evidence/entropy32_sp80090b_2026-10-03a`](../evidence/entropy32_sp80090b_2026-10-03a). Running `python recorder/tools/verify_evidence.py evidence/entropy32_sp80090b_2026-10-03a --firmware-dir entropy32_plus/firmware/entropy32_plus` from the repository root re-derives the bits from the raw edges and checks every count and hash. CI also feeds the recorded edges through the firmware's own `geigerISR()` and checks it produces the same bits.
 
 ### Earlier pilot (10,000 edges)
 
@@ -166,5 +167,5 @@ This is a hobbyist/educational project. If you use it to generate a real Bitcoin
 
 ## Licenses
 
-- For firmware/software, see [`MIT LICENSE`](./LICENSE).
-- For hardware, see [`CERN-OHL-S v2 LICENSE`](./LICENSE-HARDWARE).
+- For firmware/software, see [`MIT LICENSE`](../LICENSE).
+- For hardware, see [`CERN-OHL-S v2 LICENSE`](../LICENSE-HARDWARE).

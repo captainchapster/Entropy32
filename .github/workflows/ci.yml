@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Entropy32 (DIP)
+            sketch: entropy32/firmware/entropy32
+          - name: Entropy32 Plus (SMD)
+            sketch: entropy32_plus/firmware/entropy32_plus
+          - name: Entropy32 Recorder
+            sketch: recorder/firmware/entropy32_recorder
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.6.0
+
+      # Pinned to the versions the firmware is built and tested with.
+      - name: Install AVR core and libraries
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.7
+          arduino-cli lib install "U8g2@2.36.19" "LiquidCrystal I2C@1.1.2"
+
+      # arduino-cli exits non-zero if the sketch doesn't fit in flash.
+      - name: Compile
+        run: >
+          arduino-cli compile --warnings all
+          --fqbn arduino:avr:nano:cpu=atmega328old
+          "${{ matrix.sketch }}"
+
+  checks:
+    name: Core sync, wordlists, host tests, evidence
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # verify_evidence.py reads the firmware at the commits each
+          # evidence package is pinned to, so it needs the full history.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tools/check_repo.py
+        run: python tools/check_repo.py

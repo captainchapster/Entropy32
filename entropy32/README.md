@@ -39,28 +39,30 @@ Pseudo-random number generators are deterministic — given the same seed, they 
 
 ## Repository contents
 
+This board lives in the `entropy32/` folder of the [Entropy32 repository](../README.md), alongside the SMD board (Entropy32 Plus) and the Recorder. Paths below are relative to `entropy32/`.
+
 | File | Purpose |
 |---|---|
-| `entropy32.ino` | Main firmware — state machine, entropy capture, and UI logic |
-| `sha256.h` / `sha256.cpp` | SHA-256 implementation used to condition raw entropy |
-| `bip39_wordlist.h` | BIP39 English wordlist, compiled into firmware |
-| `button.h` | Button input handling |
-| `english.txt` | Source BIP39 wordlist |
-| `generate_wordlist.py` | Script to regenerate `bip39_wordlist.h` from `english.txt` |
+| `firmware/entropy32/entropy32.ino` | Main firmware — LCD screens, menu state machine and wordlist lookup |
+| `firmware/entropy32/entropy32_core.h` / `.cpp` | Entropy capture, health tests, button input and BIP39 derivation, shared with Entropy32 Plus. A copy of [`core/`](../core/) — edit `core/`, not this copy |
+| `firmware/entropy32/sha256.h` / `.cpp` | SHA-256 used to condition raw entropy (also a copy of `core/`) |
+| `firmware/entropy32/bip39_wordlist.h` | BIP39 English wordlist, compiled into firmware |
+| `tools/generate_wordlist.py` | Regenerates `bip39_wordlist.h` from [`core/bip39_english.txt`](../core/bip39_english.txt) |
+| `KiCad/...` | Schematics, PCB and fabrication files |
 
 ## Building it yourself
 
 ![Entropy32 schematic](images/schematic.svg)
 
-The Arduino sketch (`entropy32.ino`) and its accompanying `.h`/`.cpp` files must remain in the same top-level folder for the Arduino IDE to compile correctly — it doesn't recurse into subfolders for sketch code. Open `entropy32.ino` in the Arduino IDE, verify your board settings for the ATmega328P, and flash as normal.
+Open `firmware/entropy32/entropy32.ino` in the Arduino IDE, verify your board settings for the ATmega328P, and flash as normal. Everything the sketch needs is in that folder: the Arduino IDE only compiles files in the sketch's own folder, which is why it carries copies of the shared `core/` files.
 
 ## Health tests and entropy assessment
 
-The firmware runs the two minimal continuous health tests [NIST SP 800-90B](https://csrc.nist.gov/publications/detail/sp/800-90b/final) requires of a noise source — a Repetition Count Test (cutoff 21) and an Adaptive Proportion Test (512-bit window, cutoff 311), both set for a false-alarm rate of 2⁻²⁰ assuming 1 bit of min-entropy per bit (see `runHealthChecks()` in `entropy32.ino`). If either trips at any point before the seed is generated, including while the seed-length menu is open, the device halts instead of generating a seed. Runtime health tests only catch a stuck or badly degraded source. They do not show that the source has enough entropy.
+The firmware runs the two minimal continuous health tests [NIST SP 800-90B](https://csrc.nist.gov/publications/detail/sp/800-90b/final) requires of a noise source — a Repetition Count Test (cutoff 21) and an Adaptive Proportion Test (512-bit window, cutoff 311), both set for a false-alarm rate of 2⁻²⁰ assuming 1 bit of min-entropy per bit (see `runHealthChecks()` in [`core/entropy32_core.cpp`](../core/entropy32_core.cpp)). If either trips at any point before the seed is generated, including while the seed-length menu is open, the device halts instead of generating a seed. Runtime health tests only catch a stuck or badly degraded source. They do not show that the source has enough entropy.
 
 The APT cutoff was 328 before this revision. That value came from a normal approximation with the wrong z-score: it gave a false-alarm rate of about 2⁻³³, not the 2⁻²⁰ stated, and so a less sensitive test. 311 is the exact binomial cutoff.
 
-**No SP 800-90B entropy assessment has been run on this board.** The [Entropy32 Plus README](https://github.com/captainchapster/Entropy32-Plus/blob/892401a/README.md#health-tests-and-entropy-assessment) has one for the same bit derivation, captured with the Entropy32 Recorder from one GMC-320S and source. Its results describe that setup and may not carry over to this board, your tube or your source.
+**No SP 800-90B entropy assessment has been run on this board.** The [Entropy32 Plus README](../entropy32_plus/README.md#health-tests-and-entropy-assessment) has one for the same bit derivation (this board now runs the identical code from `core/`), captured with the Entropy32 Recorder from one GMC-320S and source. Its results describe that setup and may not carry over to this board, your tube or your source.
 
 ## Acknowledgements
 
@@ -72,5 +74,5 @@ This is a hobbyist/educational project. If you use it to generate a real Bitcoin
 
 ## Licenses
 
-- For firmware/software, see [`MIT LICENSE`](./LICENSE).
-- For hardware, see [`CERN-OHL-S v2 LICENSE`](./LICENSE-HARDWARE).
+- For firmware/software, see [`MIT LICENSE`](../LICENSE).
+- For hardware, see [`CERN-OHL-S v2 LICENSE`](../LICENSE-HARDWARE).
