@@ -1,0 +1,19 @@
+{
+  "source_repo": "https://github.com/captainchapster/Entropy32-Plus.git",
+  "source_commit": "311c859842a657c483ea931249c20a7ea0fd5d45",
+  "entropy32_firmware_blob_sha": "4bcb66301f2b913a2d938b5e91b6ad6f61d0d7e970df5adb391207670cd7ed23",
+  "min_interval_us": 200,
+  "pairing": "NON_OVERLAPPING",
+  "tie_rule": "DISCARD_PAIR",
+  "bit_rule": "SECOND_LONGER=1;SECOND_SHORTER=0",
+  "raw_edges": 10000,
+  "unfiltered_intervals": 9999,
+  "short_interval_rejections": 0,
+  "accepted_intervals": 9999,
+  "complete_pairs": 4999,
+  "ties": 0,
+  "comparison_zeroes": 2543,
+  "comparison_ones": 2456,
+  "comparison_bits": 4999,
+  "dangling_unpaired_intervals": 1
+}
