@@ -27,7 +27,8 @@ protocol's `derived/` package:
       source_commit/entropy32_firmware_blob_sha identifying the firmware
       checkout these filter/pairing/bit-rule constants are claimed to
       match (pass --source-dir, or leave unpinned as "unknown" rather
-      than guessed — see Section 10).
+      than guessed — see Section 10). Under protocol v0.2 it also lists
+      entropy32_firmware_sources, the files that fingerprint covers.
 
 comparison_bits.bin is meant for the protocol's pinned NIST toolchain
 (SP800-90B_EntropyAssessment v1.1.8):
@@ -75,24 +76,68 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+# Protocol v0.2 firmware fingerprint: the repository-relative files that
+# define the reconstruction this script implements (geigerISR()'s filter,
+# pairing and bit rule, and the MIN_INTERVAL_US / pool constants). Both seed
+# generators compile these same files from core/.
+FIRMWARE_SOURCES = ["core/entropy32_core.cpp", "core/entropy32_core.h"]
+
+
+def sources_fingerprint(blobs):
+    """SHA-256 of a sha256sum-style listing ("<sha256>  <path>\\n" per
+    file, sorted by path) of the given {path: bytes}. Reproduce by hand from
+    a checkout of the pinned commit:
+        sha256sum core/entropy32_core.cpp core/entropy32_core.h | sha256sum"""
+    listing = "".join(f"{hashlib.sha256(blobs[p]).hexdigest()}  {p}\n" for p in sorted(blobs))
+    return hashlib.sha256(listing.encode("utf-8")).hexdigest()
+
+
+def committed_blob(commit, path, cwd):
+    """Bytes of repository-relative `path` at `commit`, or None."""
+    try:
+        return subprocess.run(["git", "show", f"{commit}:{path}"], cwd=cwd,
+                              capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def detect_provenance(source_dir, source_repo, source_commit, firmware_blob_sha):
     """Fill in whichever of source_repo/source_commit/firmware_blob_sha
-    weren't given explicitly, from a local checkout at --source-dir (the
-    firmware repo this evidence run's 200us-filter/pairing/bit-rule
-    constants are claimed to match). Anything that can't be determined
-    stays "unknown" rather than guessed, per the evidence protocol
-    (Section 10)."""
+    weren't given explicitly, from a local checkout at --source-dir (any
+    directory inside the firmware repository this evidence run's
+    200us-filter/pairing/bit-rule constants are claimed to match).
+    Anything that can't be determined stays "unknown" rather than guessed,
+    per the evidence protocol (Section 10).
+
+    Returns (source_repo, source_commit, firmware_blob_sha,
+    firmware_sources). If the commit contains FIRMWARE_SOURCES, the
+    fingerprint is protocol v0.2's: sources_fingerprint() of those files
+    as committed (not the working copy), and firmware_sources lists them.
+    Otherwise it falls back to v0.1: the SHA-256 of the single .ino in
+    source_dir, and firmware_sources is None."""
+    firmware_sources = None
     if source_dir:
         if source_commit is None:
             source_commit = git_output(["rev-parse", "HEAD"], source_dir) or "unknown"
         if source_repo is None:
             source_repo = git_output(["remote", "get-url", "origin"], source_dir) or "unknown"
         if firmware_blob_sha is None:
-            inos = glob.glob(os.path.join(source_dir, "*.ino"))
-            if len(inos) == 1:
-                firmware_blob_sha = sha256_file(inos[0])
+            blobs = {p: committed_blob(source_commit, p, source_dir) for p in FIRMWARE_SOURCES}
+            if all(b is not None for b in blobs.values()):
+                firmware_blob_sha = sources_fingerprint(blobs)
+                firmware_sources = sorted(FIRMWARE_SOURCES)
+                dirty = git_output(["status", "--porcelain", "--"]
+                                   + [f":/{p}" for p in FIRMWARE_SOURCES], source_dir)
+                if dirty:
+                    print(f"!! {', '.join(FIRMWARE_SOURCES)} have uncommitted changes; the "
+                          f"fingerprint describes commit {source_commit[:12]}, not the "
+                          "working copy.", file=sys.stderr)
+            else:
+                inos = glob.glob(os.path.join(source_dir, "*.ino"))
+                if len(inos) == 1:
+                    firmware_blob_sha = sha256_file(inos[0])
     return (source_repo or "unknown", source_commit or "unknown",
-            firmware_blob_sha or "unknown")
+            firmware_blob_sha or "unknown", firmware_sources)
 
 
 class Reconstructor:
@@ -169,7 +214,8 @@ def derive(times):
     return rec.all_intervals, rec.accepted_intervals, rec.comparison_bits, counts
 
 
-def write_derived(out_dir, times, source_repo, source_commit, firmware_blob_sha):
+def write_derived(out_dir, times, source_repo, source_commit, firmware_blob_sha,
+                  firmware_sources=None):
     """Run derive() over times and write the four derived/ files into
     out_dir. Shared with verify_evidence.py, which re-derives a package
     into a scratch dir through this same code and compares the bytes.
@@ -197,6 +243,7 @@ def write_derived(out_dir, times, source_repo, source_commit, firmware_blob_sha)
         "source_repo": source_repo,
         "source_commit": source_commit,
         "entropy32_firmware_blob_sha": firmware_blob_sha,
+        **({"entropy32_firmware_sources": firmware_sources} if firmware_sources else {}),
         "min_interval_us": MIN_INTERVAL_US,
         "pairing": "NON_OVERLAPPING",
         "tie_rule": "DISCARD_PAIR",
@@ -227,23 +274,23 @@ def main():
     p.add_argument("--out-dir", default="derived",
                     help="directory for the derived/ package (default: ./derived)")
     p.add_argument("--source-dir",
-                    help="path to a local checkout of the firmware this run's "
-                         "200us-filter/pairing/bit-rule constants are claimed "
-                         "to match (e.g. entropy32_plus/) — used to auto-fill "
-                         "--source-repo/--source-commit/--firmware-blob-sha "
-                         "from git and the checked-out .ino, for anything not "
-                         "given explicitly")
+                    help="any directory in a checkout of the firmware repository "
+                         "this run's 200us-filter/pairing/bit-rule constants are "
+                         "claimed to match (e.g. ../entropy32_plus/firmware/"
+                         "entropy32_plus) — used to auto-fill --source-repo/"
+                         "--source-commit/--firmware-blob-sha from git, for "
+                         "anything not given explicitly")
     p.add_argument("--source-repo", help="overrides auto-detection from --source-dir")
     p.add_argument("--source-commit", help="overrides auto-detection from --source-dir")
     p.add_argument("--firmware-blob-sha", help="overrides auto-detection from --source-dir")
     args = p.parse_args()
 
-    source_repo, source_commit, firmware_blob_sha = detect_provenance(
+    source_repo, source_commit, firmware_blob_sha, firmware_sources = detect_provenance(
         args.source_dir, args.source_repo, args.source_commit, args.firmware_blob_sha)
 
     times = edge_times(args.csv_path)
     (all_path, accepted_path, bits_path, report_path), report = write_derived(
-        args.out_dir, times, source_repo, source_commit, firmware_blob_sha)
+        args.out_dir, times, source_repo, source_commit, firmware_blob_sha, firmware_sources)
     print(f"{args.csv_path}: {report['raw_edges']} edge(s) -> "
           f"{report['unfiltered_intervals']} raw interval(s), "
           f"{report['accepted_intervals']} accepted, "

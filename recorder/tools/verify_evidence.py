@@ -34,7 +34,10 @@ Optional, slower or needing extra checkouts:
 
   --firmware-dir entropy32_plus/firmware/entropy32_plus
       checks the Entropy32 firmware the derivation claims to match
-      (entropy32_firmware_blob_sha, source_commit)
+      (entropy32_firmware_blob_sha, source_commit). For a protocol v0.2
+      package that is the fingerprint of entropy32_firmware_sources
+      (core/'s derivation sources) at source_commit, and any directory in
+      the repository will do; for v0.1, the single .ino in this directory
   --ea-non-iid PATH
       re-runs NIST's ea_non_iid against the package's comparison_bits.bin
       and requires its estimator output to match the saved stdout line for
@@ -62,7 +65,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from derive_evidence import git_output, sha256_file, write_derived  # noqa: E402
+from derive_evidence import (FIRMWARE_SOURCES, committed_blob, git_output,  # noqa: E402
+                             sha256_file, sources_fingerprint, write_derived)
 from edge_timing import near_wrap, wrap_delta  # noqa: E402
 
 PINNED_NIST_REPO = "usnistgov/SP800-90B_EntropyAssessment"
@@ -90,7 +94,10 @@ DERIVED_BYTE_EXACT = [
     "firmware_accepted_intervals_us.csv",
     "comparison_bits.bin",
 ]
-SOURCE_KEYS = ["source_repo", "source_commit", "entropy32_firmware_blob_sha"]
+# Positional order matches write_derived(); entropy32_firmware_sources is
+# protocol v0.2 only (None for v0.1 packages).
+SOURCE_KEYS = ["source_repo", "source_commit", "entropy32_firmware_blob_sha",
+               "entropy32_firmware_sources"]
 
 # The ten estimators SP 800-90B requires for non-IID data (Section 8), as
 # ea_non_iid -v names them in its "<name> = <value> / 1 bit(s)" lines.
@@ -285,6 +292,7 @@ def check_manifest(pkg, manifest, status, report, raw_rows, r):
         ("repository", "source_repo", report),
         ("repository_commit", "source_commit", report),
         ("entropy32_firmware_blob_sha", "entropy32_firmware_blob_sha", report),
+        ("entropy32_firmware_sources", "entropy32_firmware_sources", report),
         ("MIN_INTERVAL_US", "min_interval_us", report),
         ("pairing", "pairing", report),
         ("tie_rule", "tie_rule", report),
@@ -377,11 +385,45 @@ def same_repository(url):
     return RENAMED_REPOSITORIES.get(url, url)
 
 
+def check_firmware_sources(firmware_dir, commit, sources, report, r):
+    sec = "firmware"
+    if sorted(sources) != sorted(FIRMWARE_SOURCES):
+        r.warn(sec, f"fingerprint covers {sources}, not this protocol version's "
+                    f"{FIRMWARE_SOURCES} - check those files really define the derivation")
+    blobs = {}
+    for path in sources:
+        blob = committed_blob(commit, path, firmware_dir)
+        if blob is None:
+            r.fail(sec, f"{firmware_dir} has no commit {commit} with {path} "
+                        "(fetch it, or point at the right repository)")
+            return
+        blobs[path] = blob
+    r.check(sources_fingerprint(blobs) == report.get("entropy32_firmware_blob_sha"), sec,
+            f"{', '.join(sorted(sources))} at {commit[:12]} match entropy32_firmware_blob_sha",
+            f"{', '.join(sorted(sources))} at {commit[:12]} do not match "
+            "entropy32_firmware_blob_sha - the derivation's filter/pairing rules may "
+            "not be this firmware's")
+    check_remote(firmware_dir, report, r)
+
+
+def check_remote(firmware_dir, report, r):
+    remote = git_output(["remote", "get-url", "origin"], firmware_dir)
+    if same_repository(remote) != same_repository(report.get("source_repo")):
+        r.warn("firmware", f"checkout's origin is {remote}, the derivation claims "
+                           f"{report.get('source_repo')}")
+
+
 def check_firmware(firmware_dir, report, r):
-    """The .ino at the commit the derivation claims - read from git, so
-    the checkout can be on any branch/commit."""
+    """The firmware at the commit the derivation claims - read from git,
+    so the checkout can be on any branch/commit. Protocol v0.2 packages
+    fingerprint the files in entropy32_firmware_sources; v0.1 packages a
+    single .ino."""
     sec = "firmware"
     commit = report.get("source_commit")
+    sources = report.get("entropy32_firmware_sources")
+    if sources:
+        check_firmware_sources(firmware_dir, commit, sources, report, r)
+        return
     inos = glob.glob(os.path.join(firmware_dir, "*.ino"))
     if len(inos) != 1:
         r.fail(sec, f"expected exactly one .ino in {firmware_dir}, found {len(inos)}")
@@ -406,10 +448,7 @@ def check_firmware(firmware_dir, report, r):
             f"{name} at {commit[:12]} matches entropy32_firmware_blob_sha",
             f"{name} at {commit[:12]} does not match entropy32_firmware_blob_sha - "
             "the derivation's filter/pairing rules may not be this firmware's")
-    remote = git_output(["remote", "get-url", "origin"], firmware_dir)
-    if same_repository(remote) != same_repository(report.get("source_repo")):
-        r.warn(sec, f"checkout's origin is {remote}, the derivation claims "
-                    f"{report.get('source_repo')}")
+    check_remote(firmware_dir, report, r)
 
 
 def parse_nist_stdout(text):

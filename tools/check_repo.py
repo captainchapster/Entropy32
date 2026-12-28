@@ -12,6 +12,8 @@ Checks, in order:
   4. host tests: the real core firmware vs independent references and the
      recorded evidence (tests/run_host_tests.py; needs a C++ compiler)
   5. every evidence package still verifies (recorder/tools/verify_evidence.py)
+  6. the evidence tools derive, package and verify a protocol v0.2 package,
+     and reject a wrong firmware fingerprint (tests/test_evidence_tools.py)
 
 Compiling the three sketches is done separately (see
 .github/workflows/ci.yml, or the Arduino IDE / arduino-cli).
@@ -91,6 +93,11 @@ def main():
             step(f"{rel} verifies", r.returncode == 0 and bool(verdict), verdict.split(" - ")[0])
             if r.returncode:
                 print(r.stdout[-3000:])
+        r = run(["tests/test_evidence_tools.py"], capture_output=True, text=True)
+        step("evidence tools round-trip a protocol v0.2 package (tests/test_evidence_tools.py)",
+             r.returncode == 0)
+        if r.returncode:
+            print(r.stdout[-3000:], r.stderr[-2000:])
 
     failed = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")

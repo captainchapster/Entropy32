@@ -162,7 +162,9 @@ def main():
         f.write(str(args.nist_exit_status) + "\n")
 
     manifest = {
-        "protocol_version": "0.1",
+        # v0.2: the firmware fingerprint covers core/'s derivation sources
+        # (see derive_evidence.FIRMWARE_SOURCES); v0.1: a single .ino.
+        "protocol_version": "0.2" if derivation_report.get("entropy32_firmware_sources") else "0.1",
         "capture_id": args.capture_id,
         "capture_start_utc": (capture_status or {}).get("capture_start_utc"),
         "capture_end_utc": (capture_status or {}).get("capture_end_utc"),
@@ -170,6 +172,8 @@ def main():
         "repository": derivation_report.get("source_repo"),
         "repository_commit": derivation_report.get("source_commit"),
         "entropy32_firmware_blob_sha": derivation_report.get("entropy32_firmware_blob_sha"),
+        **({"entropy32_firmware_sources": derivation_report["entropy32_firmware_sources"]}
+           if derivation_report.get("entropy32_firmware_sources") else {}),
 
         "hardware_revision": None,
         "board_identifier": None,

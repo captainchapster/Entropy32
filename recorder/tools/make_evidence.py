@@ -184,8 +184,8 @@ def main():
 
         step(2, f"derive (firmware: {firmware_dir})")
         provenance = detect_provenance(firmware_dir, None, None, None)
-        if "unknown" in provenance:
-            die(f"couldn't read repo/commit/.ino hash from {firmware_dir}: {provenance}")
+        if "unknown" in provenance[:3]:
+            die(f"couldn't read repo/commit/firmware fingerprint from {firmware_dir}: {provenance}")
         _paths, report = write_derived(derived, edge_times(args.raw), *provenance)
         print(f"  {report['raw_edges']:,} edges -> {report['accepted_intervals']:,} "
               f"accepted intervals -> {report['comparison_bits']:,} comparison bits "

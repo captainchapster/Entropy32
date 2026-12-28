@@ -1,7 +1,35 @@
-# Entropy32 Plus · SP 800-90B Reproducible Evidence Protocol v0.1
+# Entropy32 Plus · SP 800-90B Reproducible Evidence Protocol v0.2
 
 **Status:** evidence protocol, not certification.
-**Drafted by:** Cosmographer / BHRIGU
+**Drafted by:** Cosmographer / BHRIGU (v0.1). **v0.2 revision:** Entropy32 maintainers (see below).
+
+> **v0.2 revision note (maintainers).** v0.2 changes one thing: what the
+> firmware fingerprint covers. The rest of this protocol is Cosmographer's
+> v0.1 text. The only edits are to the §5 report example, the §10 field
+> list, one §13 bullet, §14 step 2, and a parenthetical in §7.
+>
+> In v0.1, `entropy32_firmware_blob_sha` was the SHA-256 of one sketch file,
+> `entropy32_plus.ino`. In the combined Entropy32 repository, the code this
+> protocol reconstructs (`geigerISR()`'s 200 µs filter, its pairing and its
+> bit rule, plus the pool constants) lives in `core/entropy32_core.cpp` and
+> `core/entropy32_core.h`. Both seed generators build from those two files.
+> A v0.2 package therefore:
+>
+> - lists the files the fingerprint covers in a new field,
+>   `entropy32_firmware_sources` (in `derivation_report.json` and
+>   `manifest.json`);
+> - sets `entropy32_firmware_blob_sha` to the SHA-256 of the
+>   `sha256sum`-style listing of those files exactly as committed at
+>   `source_commit`. That listing has one `<sha256>  <path>` line per file,
+>   sorted by path, with LF line endings. On an LF checkout of that commit,
+>   `sha256sum core/entropy32_core.cpp core/entropy32_core.h | sha256sum`
+>   reproduces it;
+> - sets `protocol_version` to `0.2`.
+>
+> A package with no `entropy32_firmware_sources` field is a v0.1 package and
+> is still checked by the v0.1 single-`.ino` rule. The two packages recorded
+> under v0.1 (`evidence/entropy32_sp80090b_2026-09-22a` and `…-10-03a`) are
+> unchanged and still verify.
 
 This protocol is written to apply to any build of the Entropy32 Plus
 firmware. Pin the specific repository, commit, and firmware blob hash you
@@ -255,6 +283,7 @@ At minimum:
   "source_repo": "your-org/your-repo",
   "source_commit": "<commit-sha>",
   "entropy32_firmware_blob_sha": "<firmware-blob-sha>",
+  "entropy32_firmware_sources": ["core/entropy32_core.cpp", "core/entropy32_core.h"],
   "min_interval_us": 200,
   "pairing": "NON_OVERLAPPING",
   "tie_rule": "DISCARD_PAIR",
@@ -330,7 +359,7 @@ RAW-SOURCE SYMBOL REDUCTION
 = separate documented analysis decision
 ```
 
-No reduction rule is part of v0.1.
+No reduction rule is part of v0.1 (nor of v0.2).
 
 ---
 
@@ -445,6 +474,7 @@ capture_end_utc
 repository
 repository_commit
 entropy32_firmware_blob_sha
+entropy32_firmware_sources      (v0.2: the files the fingerprint covers)
 
 hardware_revision
 board_identifier
@@ -566,7 +596,7 @@ A successful run can establish:
 
 - exactly what D2 edges were observed;
 - that the dataset has no detected recorder drops;
-- exact provenance to a named firmware commit and blob hash;
+- exact provenance to a named firmware commit and source fingerprint (v0.1: blob hash);
 - reproducible reconstruction of the current 200 µs filter and non-overlapping pairing;
 - the exact binary sequence entering the comparison-bit health/pool path;
 - reproducible non-IID estimator results from a pinned NIST toolchain.
@@ -589,7 +619,7 @@ NIST distinguishes entropy assessment from formal validation; formal validation 
 ## 14. Execution checklist
 
 1. Freeze the firmware repository commit being evaluated.
-2. Record the exact `entropy32_plus.ino` blob hash.
+2. Record the exact firmware source fingerprint. *(v0.2)*: that is the fingerprint of `core/entropy32_core.cpp` and `core/entropy32_core.h` at the frozen commit. v0.1 recorded the `entropy32_plus.ino` blob hash instead.
 3. Tap the **post-LM393 D2 rising-edge signal**.
 4. Confirm recorder timestamp resolution ≤1 µs and document its clock.
 5. Verify timestamp wrap extension is monotonic.

@@ -66,11 +66,15 @@ repository's [`evidence/`](../evidence/) folder.
   `python tools/derive_evidence.py tools/raw_edges.csv --out-dir tools/derived --source-dir ../entropy32_plus/firmware/entropy32_plus`.
   `comparison_bits.bin` is ready for `ea_non_iid -i -v comparison_bits.bin 1`
   (bits_per_symbol=1, per the protocol's §8 — not a byte-per-symbol
-  truncation). `--source-dir` (optional but recommended) points at a local
-  checkout of the firmware these constants are claimed to match, and
-  auto-fills `derivation_report.json`'s `source_repo`/`source_commit`/
-  `entropy32_firmware_blob_sha` from its git metadata and `.ino` hash —
-  left `"unknown"` rather than guessed if omitted.
+  truncation). `--source-dir` (optional but recommended) points at any
+  directory in a checkout of the firmware these constants are claimed to
+  match. From git, it fills in `derivation_report.json`'s `source_repo`,
+  `source_commit` and `entropy32_firmware_blob_sha`. Under protocol v0.2
+  the fingerprint covers `core/entropy32_core.cpp` and `.h` as committed
+  at that commit, and those files are listed in
+  `entropy32_firmware_sources`. Commit before deriving: the tool warns if
+  they have uncommitted changes. If `--source-dir` is omitted, these fields
+  are left `"unknown"` rather than guessed.
 - **`tools/package_evidence.py`** — assembles the protocol's immutable
   evidence directory (§4) from a capture, a `derive_evidence.py` run, and
   a separately-run `ea_non_iid` pass: copies `raw/` and `derived/` in,
