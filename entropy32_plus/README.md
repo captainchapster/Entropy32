@@ -90,7 +90,7 @@ Use the KiCad files to tailor the board to your liking before fabrication or use
 
 A freshly fabricated board has a blank ATmega328P — there's no bootloader on it and no USB-to-serial chip to flash it through, so the usual "select a port and hit upload" Arduino flow doesn't apply until it's been programmed once via the ICSP header exposed on the board.
 
-1. **Wire up an ISP programmer.** Either a second Arduino running the `ArduinoISP` example sketch, or a dedicated programmer such as a USBasp, connected to the ICSP header. If using a USBasp, make sure it's set to 5V logic to match this board.
+1. **Wire up an ISP programmer.** Either a second Arduino running the `ArduinoISP` example sketch, or a dedicated programmer such as a USBasp, connected to the ICSP header. If using a USBasp, make sure it's set to 5V logic to match this board. Pin 2 of the header is not connected, unlike on a standard ICSP header, so the programmer can't power the board: power it over USB-C while programming.
 2. **Burn the bootloader.** In the Arduino IDE, select **Arduino Uno** or **Arduino Nano** as the board type (either is a stand-in for a bare ATmega328P at this stage), select your ISP programmer under Tools → Programmer, and run **Tools → Burn Bootloader**. This also sets the fuses for running off the board's 16MHz external crystal rather than the internal oscillator.
 3. **Flash the firmware.** With the bootloader in place and the board running at 16MHz external clock, open `firmware/entropy32_plus/entropy32_plus.ino` and upload it via **Sketch → Upload Using Programmer** (still through the same ISP connection — the board has no onboard USB-serial chip for a normal serial upload).
 
