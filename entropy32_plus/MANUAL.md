@@ -71,7 +71,7 @@ that is entirely your responsibility.
 - Don't photograph your seed phrase, type it into a computer or phone, or
   say it aloud near a smart speaker. Write it on paper (or stamp it in
   metal) and store that physically.
-- If either on-device health check fails at any point before a seed is
+- If any on-device health check fails at any point before a seed is
   generated, the device halts on purpose rather than producing a seed. See
   [Troubleshooting](#9-troubleshooting). Never bypass it, and if it trips
   again after a power cycle, find out why before trusting the device.
@@ -330,7 +330,7 @@ distance, and shielding — treat the table as a rough guide, not a spec.
 | `FAIL - HALTED` at boot | SHA-256 self-test failed — the firmware build is likely corrupted | Re-flash the firmware; power cycle |
 | `WORDLIST ERROR!` at boot | The compiled BIP39 wordlist has a corrupted/oversized entry | Regenerate `bip39_wordlist.h` from `tools/generate_wordlist.py` and re-flash |
 | Screen never lights up | OLED not detected on the I2C bus | Check the display's I2C wiring/address; the device halts silently rather than running blind if it can't confirm the display |
-| `HEALTH TEST FAIL` during collection or on the seed-length menu | The entropy source looked stuck or statistically abnormal (NIST SP 800-90B runtime checks tripped) | Power cycle and try again; check your Geiger counter connection and source placement. The tests are tuned to a roughly one-in-a-million-per-bit false-alarm rate, so a healthy source will very occasionally trip one (about once per 2,000 seeds' worth of bits). A trip that happens again soon after a power cycle points to a real problem. Do not treat a health-test halt as a nuisance to bypass — it exists to stop a degraded source from silently producing a weak seed |
+| `HEALTH TEST FAIL` during collection or on the seed-length menu | The entropy source looked stuck or statistically abnormal (NIST SP 800-90B runtime checks tripped), or the pulses were too evenly spaced to be radioactive decay, which points to electrical hum or interference | Power cycle and try again; check your Geiger counter connection and source placement, and compare the device's `CPM` with the Geiger counter's own reading. If your source reads well above 10,000 CPM, move it further away. The tests are tuned to a roughly one-in-a-million-per-bit false-alarm rate, so a healthy source will very occasionally trip one (about once per 2,000 seeds' worth of bits). A trip that happens again soon after a power cycle points to a real problem. Do not treat a health-test halt as a nuisance to bypass — it exists to stop a degraded source from silently producing a weak seed |
 | `CPM` reads 0 / `EST` reads `--` | No pulses are being received | Check the 3.5mm cable connection and that your Geiger counter is actually powered on and detecting counts |
 | Progress bar stuck | Very low count rate (ambient background can genuinely take an hour+) | Wait, or switch to a stronger source — see [Choosing an entropy source](#8-choosing-an-entropy-source) |
 | A button press does nothing | You may be mid-combo-detection window, or the device already halted on a self-test/health-test failure | Press firmly and release; if the screen shows a halt message, this is expected — power cycle |

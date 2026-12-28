@@ -12,7 +12,10 @@
 //       feeds every raw_timer_ticks value to geigerISR() as micros(),
 //       draining the pool whenever it fills, and writes every comparison
 //       bit the firmware produced to out.bin (one 0x00/0x01 byte per bit).
-//       Prints "bits=<n>" and "first_health_trip=<bit index|none>".
+//       Prints "bits=<n>", "first_health_trip=<bit index|none>" (-1 if it
+//       tripped before any bit was produced) and "trip_edges=<list|none>":
+//       every edge index at which a health test tripped. The harness clears
+//       the firmware's latched flag after each trip so later ones show too.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -87,7 +90,11 @@ static int cmd_bits(const char* csv_path, const char* out_path) {
   if (!strstr(line, "raw_timer_ticks")) { fprintf(stderr, "unexpected header\n"); return 2; }
 
   unsigned long long total_bits = 0;
-  long long first_trip = -1;
+  long long first_trip = 0;
+  bool tripped = false;
+  unsigned long long edge = 0;
+  FILE* trips = tmpfile();
+  if (!trips) { perror("tmpfile"); return 2; }
   while (fgets(line, sizeof(line), in)) {
     // edge_index,raw_timer_ticks,monotonic_timestamp_us
     char* comma = strchr(line, ',');
@@ -95,9 +102,13 @@ static int cmd_bits(const char* csv_path, const char* out_path) {
     shim_micros = (uint32_t)strtoul(comma + 1, NULL, 10);
     geigerISR();
 
-    if (first_trip < 0 && healthTestFailed) {
-      first_trip = (long long)(total_bits + poolBitIndex) - 1;  // the bit that tripped it
+    if (healthTestFailed) {
+      if (!tripped) first_trip = (long long)(total_bits + poolBitIndex) - 1;  // the bit that tripped it
+      fprintf(trips, "%s%llu", tripped ? "," : "", edge);
+      tripped = true;
+      healthTestFailed = false;
     }
+    edge++;
     if (poolBitIndex >= RAW_POOL_BITS) {   // drain before the next edge
       for (uint16_t i = 0; i < RAW_POOL_BITS; i++) fputc((entropyPool[i >> 3] >> (i & 7)) & 1, out);
       total_bits += RAW_POOL_BITS;
@@ -110,8 +121,15 @@ static int cmd_bits(const char* csv_path, const char* out_path) {
   fclose(in);
   fclose(out);
   printf("bits=%llu\n", total_bits);
-  if (first_trip < 0) printf("first_health_trip=none\n");
-  else printf("first_health_trip=%lld\n", first_trip);
+  if (!tripped) {
+    printf("first_health_trip=none\ntrip_edges=none\n");
+  } else {
+    printf("first_health_trip=%lld\ntrip_edges=", first_trip);
+    rewind(trips);
+    for (int c; (c = fgetc(trips)) != EOF; ) putchar(c);
+    printf("\n");
+  }
+  fclose(trips);
   return 0;
 }
 

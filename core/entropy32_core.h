@@ -38,9 +38,12 @@
  *      pairing costs half the raw bit rate but removes that artifact.
  *   3. Run each comparison-bit through two continuous online health
  *      tests (NIST SP 800-90B 4.4.1/4.4.2 minimal tests, see
- *      runHealthChecks()) before it's added to the pool. Each sketch's
- *      haltIfHealthTestFailed() halts rather than generate a seed if
- *      either one trips at any point before generation.
+ *      runHealthChecks()) before it's added to the pool. A third test,
+ *      runSpreadCheck(), looks at the interval pairs themselves and trips
+ *      if they are too evenly spaced to be radioactive decay (mains hum,
+ *      an oscillating input). Each sketch's haltIfHealthTestFailed()
+ *      halts rather than generate a seed if any of them trips at any
+ *      point before generation.
  *   4. Collect a raw pool of comparison-bits (RAW_POOL_BITS).
  *   5. Whiten/condition the raw pool with SHA-256 to remove any
  *      residual structure (dead-time correlation, count-rate drift, etc).
@@ -69,10 +72,12 @@
 
 // ---------------- Entropy health tests ----------------
 // Cutoffs and their derivation are documented next to runHealthChecks()
-// in entropy32_core.cpp.
+// and runSpreadCheck() in entropy32_core.cpp.
 #define RCT_CUTOFF   21
 #define APT_WINDOW   512
 #define APT_CUTOFF   311
+#define SPREAD_WINDOW 128   // interval pairs per window
+#define SPREAD_CUTOFF 12    // fewer "wide" pairs than this in a window = fail
 
 // ---------------- Buttons and menu input ----------------
 #define DEBOUNCE_MS 30
@@ -107,9 +112,10 @@ extern uint16_t wordIndices[24];  // BIP39 word indices (0-2047), in phrase orde
 // Pin modes and the Geiger interrupt. Call first thing in setup().
 void entropyCoreBegin();
 
-// Interrupt handler and the health tests it runs on every bit.
+// Interrupt handler and the health tests it runs on every bit / every pair.
 void geigerISR();
 void runHealthChecks(uint8_t bit);
+void runSpreadCheck(uint32_t a, uint32_t b);
 
 // Rolling 60-second CPM window.
 void resetCPMBaseline();

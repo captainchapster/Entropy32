@@ -10,7 +10,7 @@
 | <img src="entropy32_plus/images/entropy32.png" width="220" alt="Entropy32 Plus SMD board"> | **[Entropy32 Plus](entropy32_plus/README.md)** — surface-mount (SMD) seed generator with a 0.91″ OLED, 3D-printed case and [user manual](entropy32_plus/MANUAL.md) | you're ordering boards assembled by a fab (JLCPCB, PCBWay…) |
 | <img src="recorder/images/entropy32_recorder.png" width="220" alt="Entropy32 Recorder board"> | **[Entropy32 Recorder](recorder/README.md)** — test and audit board. It never generates seeds; it timestamps every Geiger pulse so the source can be assessed with NIST SP 800-90B | you want to check an entropy source yourself rather than take anyone's word for it |
 
-Both seed generators run the **same entropy code** from [`core/`](core/): only their displays differ. Each takes the timing between Geiger pulses, turns pairs of intervals into bits, runs NIST SP 800-90B health tests on every bit, conditions a 512-bit pool with SHA-256 and derives a standard BIP39 phrase — entirely offline, with no wireless, no storage and no host computer. The full method is described at the top of [`core/entropy32_core.h`](core/entropy32_core.h).
+Both seed generators run the **same entropy code** from [`core/`](core/): only their displays differ. Each takes the timing between Geiger pulses, turns pairs of intervals into bits, runs NIST SP 800-90B health tests on every bit, checks that the pulse spacing looks like decay rather than electrical hum, conditions a 512-bit pool with SHA-256 and derives a standard BIP39 phrase — entirely offline, with no wireless, no storage and no host computer. The full method is described at the top of [`core/entropy32_core.h`](core/entropy32_core.h).
 
 ## What has and hasn't been shown
 

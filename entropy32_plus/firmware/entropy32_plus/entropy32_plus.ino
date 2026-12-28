@@ -59,7 +59,7 @@
 
 U8X8_SSD1306_128X32_UNIVISION_HW_I2C lcd(U8X8_PIN_NONE);
 
-// Halts (power cycle required) if either health test has tripped. Called
+// Halts (power cycle required) if any health test has tripped. Called
 // on every pass while collecting, on every pass of the seed-length menu
 // (the ISR keeps testing bits after the pool fills, and a run that trips
 // there may have started inside the pool), and once more immediately

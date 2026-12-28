@@ -100,6 +100,39 @@ void runHealthChecks(uint8_t bit) {
   if (aptWindowCount >= APT_WINDOW) aptWindowCount = 0; // start next window
 }
 
+// Spread test: are the intervals irregular enough to be radioactive decay?
+// The RCT and APT only see output bits, and evenly spaced pulses (mains
+// hum, an oscillating comparator) can give perfectly balanced ones: an
+// ideal 60 Hz input yields 101010... from micros() rounding alone. This is
+// an additional, source-specific test of the kind SP 800-90B 4.3 asks for.
+//
+// A pair is "wide" if one interval is at least 4x the other. For decay
+// that has probability 2/5 at any count rate; detector dead time d lowers
+// it to 2/5 * exp(-3d/m), m being the mean interval minus d. For evenly
+// spaced pulses it is ~0. Fewer than SPREAD_CUTOFF wide pairs in a window
+// of SPREAD_WINDOW pairs fails.
+//
+// The cutoff is the largest C with P(Binomial(128, p) < C) <= 2^-20 at
+// p = 0.261, i.e. 10,000 CPM with a 750 us dead time. At lower rates false
+// alarms are far rarer still (~1e-15 per window at 61 CPM). Well above
+// 10,000 CPM dead time really does even out the pulses, and the test may
+// halt a genuine source: move the source further away.
+//
+// Called for every pair, including ties, so windows fill even when the
+// input is too regular to emit bits. A 512-bit pool needs at least 512
+// pairs, so at least three whole windows are always judged within it.
+// Not a tamper test: an irregular artificial signal passes.
+void runSpreadCheck(uint32_t a, uint32_t b) {
+  static uint8_t pairs = 0; // touched only from geigerISR()
+  static uint8_t wide  = 0;
+  if ((a >> 2) >= b || (b >> 2) >= a) wide++; // shift, not 4*x: can't overflow
+  if (++pairs >= SPREAD_WINDOW) {
+    if (wide < SPREAD_CUTOFF) healthTestFailed = true;
+    pairs = 0;
+    wide  = 0;
+  }
+}
+
 // ===== geigerISR (moved verbatim from the sketches) =====
 void geigerISR() {
   totalPulseCount++;
@@ -111,6 +144,7 @@ void geigerISR() {
         firstInterval = interval;
         haveFirstInterval = true;
       } else {
+        runSpreadCheck(firstInterval, interval);
         if (interval != firstInterval) {
           uint8_t bit = (interval > firstInterval) ? 1 : 0;
           runHealthChecks(bit);
