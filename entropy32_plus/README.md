@@ -14,7 +14,7 @@ Pseudo-random number generators are deterministic — given the same seed, they 
 ![GMC-320S Geiger Pulse](images/raw0.png)
 2. An LM393 comparator IC then takes the 0-1.5V pulse and compares it to a bias of ~0.5V via a voltage divider such that if V>0.5V we get HIGH else LOW.
 ![GMC-320S Geiger Pulse](images/lm3930.png)
-3. The timing between events is captured and compared in non-overlapping pairs (each inter-arrival time feeds exactly one comparison, so adjacent output bits never share an input interval). Each resulting bit passes two continuous NIST SP 800-90B health tests (Repetition Count Test and Adaptive Proportion Test) before it's fed through SHA-256 conditioning to whiten the raw entropy and remove any bias — if either test trips, the device halts rather than generating a seed from a degraded source.
+3. The timing between events is captured and compared in non-overlapping pairs (each inter-arrival time feeds exactly one comparison, so adjacent output bits never share an input interval). Each resulting bit passes two continuous NIST SP 800-90B health tests (Repetition Count Test and Adaptive Proportion Test), and a third test checks that the pulse spacing looks like decay rather than electrical hum, before it's fed through SHA-256 conditioning to whiten the raw entropy and remove any bias — if any test trips, the device halts rather than generating a seed from a degraded source.
 4. The conditioned entropy is mapped to words from the standard BIP39 English wordlist.
 5. A simple button-driven, state-machine UI walks you through generating and displaying your seed phrase — entirely offline, with no wireless connectivity, no persistent storage of the seed, and no software dependencies beyond the device itself.
 
@@ -96,11 +96,11 @@ A freshly fabricated board has a blank ATmega328P — there's no bootloader on i
 
 ## Flash footprint
 
-Geiger pulse capture, the SP 800-90B runtime health tests, SHA-256 conditioning, the full BIP39 wordlist, the OLED driver, and the entire menu/boot UI all fit on the ATmega328P's 32KB of flash — with 390 bytes to spare (Arduino Nano, ATmega328P old-bootloader profile; avr-gcc 7.3.0, Arduino AVR core 1.8.7):
+Geiger pulse capture, the SP 800-90B runtime health tests, SHA-256 conditioning, the full BIP39 wordlist, the OLED driver, and the entire menu/boot UI all fit on the ATmega328P's 32KB of flash — with 254 bytes to spare (Arduino Nano, ATmega328P old-bootloader profile; avr-gcc 7.3.0, Arduino AVR core 1.8.7):
 
 ```
-Sketch uses 30330 bytes (98%) of program storage space. Maximum is 30720 bytes.
-Global variables use 1059 bytes (51%) of dynamic memory, leaving 989 bytes for local variables. Maximum is 2048 bytes.
+Sketch uses 30466 bytes (99%) of program storage space. Maximum is 30720 bytes.
+Global variables use 1061 bytes (51%) of dynamic memory, leaving 987 bytes for local variables. Maximum is 2048 bytes.
 ```
 
 Breakdown of where it all goes, pulled from the compiled `.elf` with `avr-size`/`avr-nm`:
@@ -120,9 +120,11 @@ The wordlist alone is 43% of the chip. Adafruit_GFX + Adafruit_SSD1306 don't fit
 
 ## Health tests and entropy assessment
 
-The firmware runs the two minimal continuous health tests NIST SP 800-90B requires of a noise source at runtime — a Repetition Count Test (cutoff 21) and an Adaptive Proportion Test (512-bit window, cutoff 311), both set for a false-alarm rate of 2⁻²⁰ assuming 1 bit of min-entropy per bit (see `runHealthChecks()` in [`core/entropy32_core.cpp`](../core/entropy32_core.cpp)). If either trips at any point before the seed is generated, including while the seed-length menu is open, the device halts instead of generating a seed. Runtime health tests only catch a stuck or badly degraded source. They do not show that the source has enough entropy.
+The firmware runs the two minimal continuous health tests NIST SP 800-90B requires of a noise source at runtime — a Repetition Count Test (cutoff 21) and an Adaptive Proportion Test (512-bit window, cutoff 311), both set for a false-alarm rate of 2⁻²⁰ assuming 1 bit of min-entropy per bit (see `runHealthChecks()` in [`core/entropy32_core.cpp`](../core/entropy32_core.cpp)). If any health test trips at any point before the seed is generated, including while the seed-length menu is open, the device halts instead of generating a seed. Runtime health tests only catch a stuck or badly degraded source. They do not show that the source has enough entropy.
 
-The APT cutoff was 328 before this revision. That value came from a normal approximation with the wrong z-score: it gave a false-alarm rate of about 2⁻³³, not the 2⁻²⁰ stated, and so a less sensitive test. 311 is the exact binomial cutoff.
+A third test, the **spread test**, covers what those two can't see. Evenly spaced pulses such as mains hum can produce perfectly balanced bits: an ideal 60 Hz input gives `101010…` with no randomness in it. So the firmware also counts interval pairs in which one interval is at least 4× the other. Radioactive decay gives about 40% (39.9% in the 2,000,000-edge capture) and hum gives about 0%. Fewer than 12 in a window of 128 pairs halts the device. The cutoff keeps false alarms below 2⁻²⁰ per window up to 10,000 CPM with a 750 µs dead time. Well above that rate, dead time evens out the pulses and a genuine source may be halted, so move it further away. The test catches regular interference, not a deliberately irregular artificial signal.
+
+The APT cutoff was 328 in an earlier revision. That value came from a normal approximation with the wrong z-score: it gave a false-alarm rate of about 2⁻³³, not the 2⁻²⁰ stated, and so a less sensitive test. 311 is the exact binomial cutoff.
 
 ### Full-length entropy assessment (2,000,000 edges)
 
@@ -151,7 +153,7 @@ What this does and doesn't show:
 - Only the sequential-dataset non-IID estimators were run. The SP 800-90B restart tests were not.
 - It covers one device, one Geiger tube, one source and one environment. The enriched source ran at ~61 CPM; a background-only setup is slower, and this run says nothing about other builds or sources.
 - It is an entropy assessment, not NIST certification or formal validation.
-- Replaying the firmware's runtime health tests over the 999,999 assessed bits: the APT never trips (the highest same-value count in any window is 301, against a cutoff of 311). The RCT trips twice, on runs of 26 and 24 ones, so a device fed this exact stream would have halted twice and needed a power cycle. For fair coin flips about 0.48 such runs are expected in this many bits, so seeing two is somewhat unusual (p ≈ 0.08) but within chance. The intervals behind both runs look like ordinary decay, with no sign of double-triggering. This replay is not part of `verify_evidence.py`.
+- Replaying the firmware's runtime health tests over the 999,999 assessed bits: the spread test never trips, and neither does the APT (the highest same-value count in any window is 301, against a cutoff of 311). The RCT trips twice, on runs of 26 and 24 ones, so a device fed this exact stream would have halted twice and needed a power cycle. For fair coin flips about 0.48 such runs are expected in this many bits, so seeing two is somewhat unusual (p ≈ 0.08) but within chance. The intervals behind both runs look like ordinary decay, with no sign of double-triggering. This replay is not part of `verify_evidence.py`.
 
 The raw edges, derived bits, full tool output, manifest and SHA-256 checksums are all published in the [evidence directory](https://github.com/captainchapster/Entropy32-Recorder/tree/d126967329e564d2764d65eb4a7c00ae7588aace/entropy32_sp80090b_2026-10-03a). The same package is kept in this repository at [`evidence/entropy32_sp80090b_2026-10-03a`](../evidence/entropy32_sp80090b_2026-10-03a). Running `python recorder/tools/verify_evidence.py evidence/entropy32_sp80090b_2026-10-03a --firmware-dir entropy32_plus/firmware/entropy32_plus` from the repository root re-derives the bits from the raw edges and checks every count and hash. CI also feeds the recorded edges through the firmware's own `geigerISR()` and checks it produces the same bits.
 

@@ -46,7 +46,7 @@
 // if the display doesn't init, and adjust here.
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 
-// Halts (power cycle required) if either health test has tripped. Called
+// Halts (power cycle required) if any health test has tripped. Called
 // on every pass while collecting, on every pass of the seed-length menu
 // (the ISR keeps testing bits after the pool fills, and a run that trips
 // there may have started inside the pool), and once more immediately
