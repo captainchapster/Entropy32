@@ -66,10 +66,6 @@ The APT cutoff was 328 in an earlier revision. That value came from a normal app
 
 **No SP 800-90B entropy assessment has been run on this board.** The [Entropy32 Plus README](../entropy32_plus/README.md#health-tests-and-entropy-assessment) has one for the same bit derivation (this board now runs the identical code from `core/`), captured with the Entropy32 Recorder from one GMC-320S and source. Its results describe that setup and may not carry over to this board, your tube or your source.
 
-## Acknowledgements
-
-- **Cosmographer / BHRIGU** — [bhrigu.io](https://www.bhrigu.io) — identified that the original entropy logic compared each inter-arrival time to the one before it (an overlapping comparison), which correlates adjacent output bits even when the underlying intervals are IID. The firmware now uses non-overlapping interval pairs instead. Thank you for the detailed writeup.
-
 ## Disclaimer
 
 This is a hobbyist/educational project. If you use it to generate a real Bitcoin seed phrase, understand the risks: verify the entropy quality yourself, review the code, and never trust a seed-generating device (this one included) with significant funds without independent auditing.

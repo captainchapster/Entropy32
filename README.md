@@ -57,10 +57,6 @@ Each sketch folder is self-contained, so it builds straight from the IDE. CI bui
 
 This repository brings together what used to be three separate repositories: [Entropy32](https://github.com/captainchapster/Entropy32-DIP-archive), Entropy32 Plus (this repository, formerly `Entropy32-Plus`) and [Entropy32-Recorder](https://github.com/captainchapster/Entropy32-Recorder). The old ones are archived, read-only, so existing links into them keep working. All three histories were imported intact: every commit keeps its original hash, so a commit referenced anywhere (including the hashes pinned in the evidence packages) still resolves here.
 
-## Acknowledgements
-
-- **Cosmographer / BHRIGU** — [bhrigu.io](https://www.bhrigu.io) — identified that the original entropy logic compared each inter-arrival time to the one before it (an overlapping comparison), which correlates adjacent output bits even when the underlying intervals are IID. The firmware now uses non-overlapping interval pairs instead. Thank you for the detailed writeup.
-
 ## Disclaimer
 
 This is a hobbyist/educational project. If you use it to generate a real Bitcoin seed phrase, understand the risks: verify the entropy quality yourself, review the code, and never trust a seed-generating device (this one included) with significant funds without independent auditing.
