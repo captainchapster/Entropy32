@@ -6,7 +6,7 @@
 
 | | Board | Build it if… |
 |---|---|---|
-| <img src="entropy32/images/entropy32.png" width="220" alt="Entropy32 DIP board"> | **[Entropy32](entropy32/README.md)** — through-hole (DIP) seed generator with a 16×2 LCD | you're soldering by hand and want parts you can place with an iron |
+| <img src="entropy32/images/entropy32.png" width="220" alt="Entropy32 DIP board"> | **[Entropy32](entropy32/README.md)** — through-hole (DIP) seed generator with a 16×2 LCD and a [user manual](entropy32/MANUAL.md) | you're soldering by hand and want parts you can place with an iron |
 | <img src="entropy32_plus/images/entropy32.png" width="220" alt="Entropy32 Plus SMD board"> | **[Entropy32 Plus](entropy32_plus/README.md)** — surface-mount (SMD) seed generator with a 0.91″ OLED, 3D-printed case and [user manual](entropy32_plus/MANUAL.md) | you're ordering boards assembled by a fab (JLCPCB, PCBWay…) |
 | <img src="recorder/images/entropy32_recorder.png" width="220" alt="Entropy32 Recorder board"> | **[Entropy32 Recorder](recorder/README.md)** — test and audit board. It never generates seeds; it timestamps every Geiger pulse so the source can be assessed with NIST SP 800-90B | you want to check an entropy source yourself rather than take anyone's word for it |
 
@@ -26,7 +26,7 @@ The evidence packages are in [`evidence/`](evidence/). Anyone can re-check them:
 ## Repository layout
 
 ```
-entropy32/         DIP board: firmware/entropy32/, KiCad/, images/, tools/
+entropy32/         DIP board: firmware/entropy32/, KiCad/, images/, tools/, MANUAL.md
 entropy32_plus/    SMD board: firmware/entropy32_plus/, KiCad/, enclosures/, MANUAL.md
 recorder/          Recorder board: firmware/entropy32_recorder/, KiCad/, tools/, evidence protocol
 core/              the only copy of the shared seed-generator firmware, and the BIP39 wordlist source

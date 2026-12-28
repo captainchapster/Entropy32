@@ -48,13 +48,56 @@ This board lives in the `entropy32/` folder of the [Entropy32 repository](../REA
 | `firmware/entropy32/sha256.h` / `.cpp` | SHA-256 used to condition raw entropy (also a copy of `core/`) |
 | `firmware/entropy32/bip39_wordlist.h` | BIP39 English wordlist, compiled into firmware |
 | `tools/generate_wordlist.py` | Regenerates `bip39_wordlist.h` from [`core/bip39_english.txt`](../core/bip39_english.txt) |
+| `MANUAL.md` | [User manual](MANUAL.md): controls, screens and troubleshooting |
 | `KiCad/...` | Schematics, PCB and fabrication files |
 
 ## Building it yourself
 
 ![Entropy32 schematic](images/schematic.svg)
 
-Open `firmware/entropy32/entropy32.ino` in the Arduino IDE, verify your board settings for the ATmega328P, and flash as normal. Everything the sketch needs is in that folder: the Arduino IDE only compiles files in the sketch's own folder, which is why it carries copies of the shared `core/` files.
+Open `firmware/entropy32/entropy32.ino` in the Arduino IDE, install the **LiquidCrystal I2C** library (Frank de Brabander), and program the chip as described below. Everything the sketch needs is in that folder: the Arduino IDE only compiles files in the sketch's own folder, which is why it carries copies of the shared `core/` files.
+
+### Connecting the LCD
+
+The LCD needs an I2C backpack, wired to the 4-pin header J2. The LCD's own 16 pads on the PCB aren't connected to anything.
+
+| J2 pin | Signal |
+|---|---|
+| 1 | SCL |
+| 2 | SDA |
+| 3 | 5V |
+| 4 | GND |
+
+Match the signals by name, not by position: many backpacks use the opposite order (GND, VCC, SDA, SCL).
+
+### First power-up
+
+Do these checks before fitting U1 and U2 if they are in sockets. Use a centre-positive supply of about 9 V. **The input has no reverse-polarity protection.**
+
+1. With the power off, check there is no short between 5V and GND (J2 pins 3 and 4).
+2. Power on. The green LED should light, and J2 pin 3 should read about 5 V.
+3. U1 pin 2, the comparator threshold, should read about 0.45 V.
+4. Power off, fit the chips, and connect a Geiger counter that is switched on. Power on again: U1 pin 1 (the same signal as U2 pin 4) should sit near 0 V and pulse to about 5 V on each count. The pulses are short, so use an oscilloscope or logic probe if you have one. Otherwise, check the CPM on the screen after flashing.
+
+If the firmware runs but the LCD shows no text, adjust the contrast trimmer on the backpack. If that doesn't help, the backpack may use address `0x3F`: change `0x27` in `entropy32.ino` and flash again.
+
+### Programming a bare ATmega328P
+
+The board has no USB-to-serial chip, so it is programmed through the ICSP header, J6. You need an ISP programmer with 5 V logic, such as a USBasp, or a second Arduino running the `ArduinoISP` example.
+
+| J6 pin | Signal | J6 pin | Signal |
+|---|---|---|---|
+| 1 | MISO | 2 | Not connected |
+| 3 | SCK | 4 | MOSI |
+| 5 | RESET | 6 | GND |
+
+**Pin 2 is not connected, unlike on a standard ICSP header, so the programmer can't power the board.** Power it from the barrel jack while programming.
+
+1. Connect the programmer and power the board.
+2. In the Arduino IDE, select **Arduino Nano** with **ATmega328P (Old Bootloader)**, the profile CI builds with, and pick your programmer under **Tools → Programmer**.
+3. Run **Tools → Burn Bootloader**, once per new chip. This sets the fuses for the external 16 MHz crystal (low `0xFF`, high `0xDA`, extended `0xFD`). A chip still on its factory fuses runs from its internal 1 MHz clock, so the display and timing won't work properly.
+4. Open `firmware/entropy32/entropy32.ino` and choose **Sketch → Upload Using Programmer**. This replaces the bootloader, which is fine because the board has no serial port to use it.
+5. Disconnect the programmer and press RESET. The LCD should show `Entropy32` / `Booting...`, then `PASS  ba7816bf`. The [manual](MANUAL.md) takes over from there.
 
 ## Health tests and entropy assessment
 

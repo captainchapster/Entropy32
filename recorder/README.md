@@ -219,8 +219,9 @@ python tools/verify_evidence.py ../evidence/entropy32_sp80090b_<id>
   rates) is only enough for a pipeline smoke test. SP 800-90B-style
   min-entropy estimation wants **>= 1,000,000 samples** before the result
   is meaningful — plan campaign length accordingly (at the ~16 CPM
-  background rate seen in the pilot run, 1M edges is roughly 6 weeks of
-  continuous capture).
+  background rate seen in the pilot run, that is roughly 12 weeks of
+  continuous capture, because each comparison bit uses two edges: 1M bits
+  needs about 2M edges).
 - **Timestamp resolution**: `micros()` on the ATmega328P (16MHz, Timer0
   prescaler 64) only increments in steps of 4us. That's negligible at the
   observed ~3.7s mean inter-arrival time (1 part in ~10^6), so it isn't a
