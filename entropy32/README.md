@@ -1,0 +1,78 @@
+# Entropy32
+
+![Assembled PCB](images/entropy32.png)
+
+**Entropy32** (aka *The Universe Bifurcator*) is a dedicated Bitcoin seed phrase generator that uses radioactive decay as its entropy source. It's completely open source and designed to be simple, auditable, and buildable by anyone with readily available components.
+
+## Why radioactive decay?
+
+Pseudo-random number generators are deterministic — given the same seed, they always produce the same output. True randomness for something as consequential as a Bitcoin wallet's seed phrase should come from a physical process nobody can predict or manipulate. Radioactive decay is quantum-mechanically random: the timing of individual decay events is fundamentally unpredictable, making it an ideal entropy source for generating cryptographic secrets.
+
+## How it works
+
+1. A Geiger counter detects decay events from a radioactive source (or background) and outputs a pulse via a 3.5mm audio jack.
+![GMC-320S Geiger Pulse](images/raw0.png)
+2. An LM393 comparator IC then takes the 0-1.5V pulse and compares it to a bias of ~0.5V via a voltage divider such that if V>0.5V we get HIGH else LOW.
+![GMC-320S Geiger Pulse](images/lm3930.png)
+3. The timing between events is captured and compared in non-overlapping pairs (each inter-arrival time feeds exactly one comparison, so adjacent output bits never share an input interval). Each resulting bit passes two continuous NIST SP 800-90B health tests (Repetition Count Test and Adaptive Proportion Test) before it's fed through SHA-256 conditioning to whiten the raw entropy and remove any bias — if either test trips, the device halts rather than generating a seed from a degraded source.
+4. The conditioned entropy is mapped to words from the standard BIP39 English wordlist.
+5. A simple button-driven, state-machine UI walks you through generating and displaying your seed phrase — entirely offline, with no wireless connectivity, no persistent storage of the seed, and no software dependencies beyond the device itself.
+
+## Hardware
+
+- Custom PCB built around an [ATmega328P microcontroller](https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf), designed in [KiCad](https://www.kicad.org/)
+- Geiger counter module as the entropy source (currently designed to take the 3.5mm output of the [GQ Electronics GMC-320S](https://www.gqelectronicsllc.com/comersus/store/comersus_viewItem.asp?idProduct=5787))
+- [LM393 comparator IC](https://www.ti.com/product/LM393)
+- Push-button interface for on-device operation
+- Serveral common passives i.e. resistors, capacitors, and LEDs
+- 7805 voltage regulator 
+- 16MHZ crystal oscillator
+- 16x2 LCD display with I2C adaptor
+- PJ320E 3.5mm audio jack
+- DC barrel jack
+- header pins
+
+<p align="center">
+  <img src="images/atmega328p.png" alt="ATmega328P" height="200">
+  <img src="images/GMC-320S_350.png" alt="GMC-320S Geiger counter" height="200">
+</p>
+
+## Repository contents
+
+This board lives in the `entropy32/` folder of the [Entropy32 repository](../README.md), alongside the SMD board (Entropy32 Plus) and the Recorder. Paths below are relative to `entropy32/`.
+
+| File | Purpose |
+|---|---|
+| `firmware/entropy32/entropy32.ino` | Main firmware — LCD screens, menu state machine and wordlist lookup |
+| `firmware/entropy32/entropy32_core.h` / `.cpp` | Entropy capture, health tests, button input and BIP39 derivation, shared with Entropy32 Plus. A copy of [`core/`](../core/) — edit `core/`, not this copy |
+| `firmware/entropy32/sha256.h` / `.cpp` | SHA-256 used to condition raw entropy (also a copy of `core/`) |
+| `firmware/entropy32/bip39_wordlist.h` | BIP39 English wordlist, compiled into firmware |
+| `tools/generate_wordlist.py` | Regenerates `bip39_wordlist.h` from [`core/bip39_english.txt`](../core/bip39_english.txt) |
+| `KiCad/...` | Schematics, PCB and fabrication files |
+
+## Building it yourself
+
+![Entropy32 schematic](images/schematic.svg)
+
+Open `firmware/entropy32/entropy32.ino` in the Arduino IDE, verify your board settings for the ATmega328P, and flash as normal. Everything the sketch needs is in that folder: the Arduino IDE only compiles files in the sketch's own folder, which is why it carries copies of the shared `core/` files.
+
+## Health tests and entropy assessment
+
+The firmware runs the two minimal continuous health tests [NIST SP 800-90B](https://csrc.nist.gov/publications/detail/sp/800-90b/final) requires of a noise source — a Repetition Count Test (cutoff 21) and an Adaptive Proportion Test (512-bit window, cutoff 311), both set for a false-alarm rate of 2⁻²⁰ assuming 1 bit of min-entropy per bit (see `runHealthChecks()` in [`core/entropy32_core.cpp`](../core/entropy32_core.cpp)). If either trips at any point before the seed is generated, including while the seed-length menu is open, the device halts instead of generating a seed. Runtime health tests only catch a stuck or badly degraded source. They do not show that the source has enough entropy.
+
+The APT cutoff was 328 before this revision. That value came from a normal approximation with the wrong z-score: it gave a false-alarm rate of about 2⁻³³, not the 2⁻²⁰ stated, and so a less sensitive test. 311 is the exact binomial cutoff.
+
+**No SP 800-90B entropy assessment has been run on this board.** The [Entropy32 Plus README](../entropy32_plus/README.md#health-tests-and-entropy-assessment) has one for the same bit derivation (this board now runs the identical code from `core/`), captured with the Entropy32 Recorder from one GMC-320S and source. Its results describe that setup and may not carry over to this board, your tube or your source.
+
+## Acknowledgements
+
+- **Cosmographer / BHRIGU** — [bhrigu.io](https://www.bhrigu.io) — identified that the original entropy logic compared each inter-arrival time to the one before it (an overlapping comparison), which correlates adjacent output bits even when the underlying intervals are IID. The firmware now uses non-overlapping interval pairs instead. Thank you for the detailed writeup.
+
+## Disclaimer
+
+This is a hobbyist/educational project. If you use it to generate a real Bitcoin seed phrase, understand the risks: verify the entropy quality yourself, review the code, and never trust a seed-generating device (this one included) with significant funds without independent auditing.
+
+## Licenses
+
+- For firmware/software, see [`MIT LICENSE`](../LICENSE).
+- For hardware, see [`CERN-OHL-S v2 LICENSE`](../LICENSE-HARDWARE).

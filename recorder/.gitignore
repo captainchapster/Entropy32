@@ -1,0 +1,95 @@
+# Prerequisites
+*.d
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Linker files
+*.ilk
+
+# Debugger Files
+*.pdb
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+*.so.*
+
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+
+# Build directories
+build/
+Build/
+build-*/
+
+# CMake generated files
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+install_manifest.txt
+compile_commands.json
+
+# Temporary files
+*.tmp
+*.log
+*.bak
+*.swp
+
+# vcpkg
+vcpkg_installed/
+
+# debug information files
+*.dwo
+
+# test output & cache
+Testing/
+.cache/
+
+# KiCad stuff
+.history/
+*-backups/
+*-backup/
+fp-info-cache
+gerbers/
+*.zip
+_autosave-*
+*.lck
+
+# Except this specific file
+!entropy32_recorder.zip
+
+# Manual additions
+__pycache__
+
+# Loose capture/derive/NIST working files (tools/*.py write these) -
+# only the assembled entropy32_sp80090b_<capture-id>/ packages that
+# tools/package_evidence.py produces from them are meant to be committed.
+tools/raw_edges.csv
+tools/raw_edges.status.json
+tools/derived/
+tools/nist_stdout.txt
+tools/nist_stderr.txt
+tools/nist_exit_status.txt

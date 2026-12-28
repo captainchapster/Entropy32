@@ -1,4 +1,8 @@
 /*
+ * THE ONLY COPY TO EDIT IS core/sha256.h in the repository root;
+ * tools/sync_core.py copies it into each seed generator's firmware folder.
+ */
+/*
  * Minimal, self-contained SHA-256 implementation for AVR.
  * Standard FIPS 180-4 algorithm - no external library dependency.
  */
