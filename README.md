@@ -1,67 +1,46 @@
 # Entropy32
 
-**Entropy32** (aka *The Universe Bifurcator*) is a family of open-source boards for generating Bitcoin seed phrases from radioactive decay, and for checking that the entropy source behind them holds up. Everything here — firmware, schematics, PCB layouts, fabrication files and the test evidence — is meant to be simple, auditable and buildable by anyone.
+**Bitcoin seed phrases from radioactive decay.**
 
-## Which board?
+Entropy32, aka *The Universe Bifurcator*, listens to a Geiger counter and turns the random timing of atoms falling apart into a 12 or 24-word seed phrase. It works entirely offline, and it's all open source: firmware, circuit boards, case and test data.
 
-| | Board | Build it if… |
-|---|---|---|
-| <img src="entropy32/images/entropy32.png" width="220" alt="Entropy32 DIP board"> | **[Entropy32](entropy32/README.md)** — through-hole (DIP) seed generator with a 16×2 LCD and a [user manual](entropy32/MANUAL.md) | you're soldering by hand and want parts you can place with an iron |
-| <img src="entropy32_plus/images/entropy32.png" width="220" alt="Entropy32 Plus SMD board"> | **[Entropy32 Plus](entropy32_plus/README.md)** — surface-mount (SMD) seed generator with a 0.91″ OLED, 3D-printed case and [user manual](entropy32_plus/MANUAL.md) | you're ordering boards assembled by a fab (JLCPCB, PCBWay…) |
-| <img src="recorder/images/entropy32_recorder.png" width="220" alt="Entropy32 Recorder board"> | **[Entropy32 Recorder](recorder/README.md)** — test and audit board. It never generates seeds; it timestamps every Geiger pulse so the source can be assessed with NIST SP 800-90B | you want to check an entropy source yourself rather than take anyone's word for it |
+![Entropy32 Plus connected to a GMC-320S Geiger counter](images/hero.jpg)
 
-Both seed generators run the **same entropy code** from [`core/`](core/): only their displays differ. Each takes the timing between Geiger pulses, turns pairs of intervals into bits, runs NIST SP 800-90B health tests on every bit, checks that the pulse spacing looks like decay rather than electrical hum, conditions a 512-bit pool with SHA-256 and derives a standard BIP39 phrase — entirely offline, with no wireless, no storage and no host computer. The full method is described at the top of [`core/entropy32_core.h`](core/entropy32_core.h).
+## How it works
 
-## What has and hasn't been shown
+1. **Plug in a Geiger counter.** Background radiation is enough. A mildly radioactive source is faster.
+2. **Wait.** Each pair of gaps between clicks becomes one random bit. The device collects 512, checking as it goes that they look like real decay.
+3. **Write down your words.** They appear only on the device's own screen. Then wipe it.
 
-One reference setup has been assessed: an Entropy32 Recorder on a GMC-320S Geiger counter beside thoriated tungsten, 2,000,000 edges over 23 days. The bits the firmware derives from that capture assessed at **H ≈ 0.828 bits of min-entropy per bit** with NIST's `ea_non_iid`. Read that number with its limits, all set out in the [Entropy32 Plus README](entropy32_plus/README.md#health-tests-and-entropy-assessment):
+| Collecting | Your phrase | Make a few |
+|:---:|:---:|:---:|
+| <img src="images/collecting.jpg" width="250" alt="Collection screen showing 288 of 512 bits"> | <img src="images/words.jpg" width="250" alt="Screen showing the first four words of a phrase"> | <img src="images/collection.jpg" width="250" alt="Five Entropy32 Plus boards in printed cases beside a Geiger counter"> |
 
-- `verify_evidence.py` classes the package as a **pilot**: it is one bit short of the 1,000,000-sample gate.
-- The SP 800-90B restart tests have not been run.
-- It covers one detector, one source and one environment, not your build.
-- It is an assessment, not NIST certification or formal validation.
+## Pick a board
 
-The evidence packages are in [`evidence/`](evidence/). Anyone can re-check them: `python recorder/tools/verify_evidence.py evidence/<package> --firmware-dir entropy32_plus/firmware/entropy32_plus`.
+| [**Entropy32**](entropy32/README.md) | [**Entropy32 Plus**](entropy32_plus/README.md) | [**Recorder**](recorder/README.md) |
+|:---:|:---:|:---:|
+| <img src="entropy32/images/entropy32.png" width="250" alt="Entropy32 through-hole board"> | <img src="entropy32_plus/images/entropy32.png" width="250" alt="Entropy32 Plus surface-mount board"> | <img src="recorder/images/entropy32_recorder.png" width="250" alt="Entropy32 Recorder board"> |
+| **Solder it yourself.** Through-hole parts and a 16×2 LCD. | **Have it assembled.** Surface-mount parts, an OLED and a 3D-printed case. | **Test the randomness.** Logs every click for analysis. Doesn't make seeds. |
+| [Build](entropy32/README.md#building-it-yourself) · [Manual](entropy32/MANUAL.md) | [Build](entropy32_plus/README.md#building-it-yourself) · [Manual](entropy32_plus/MANUAL.md) | [Build and use](recorder/README.md) |
 
-## Repository layout
+Both seed generators run the same [core code](core/entropy32_core.h).
 
-```
-entropy32/         DIP board: firmware/entropy32/, KiCad/, images/, tools/, MANUAL.md
-entropy32_plus/    SMD board: firmware/entropy32_plus/, KiCad/, enclosures/, MANUAL.md
-recorder/          Recorder board: firmware/entropy32_recorder/, KiCad/, tools/, evidence protocol
-core/              the only copy of the shared seed-generator firmware, and the BIP39 wordlist source
-evidence/          SP 800-90B capture packages (immutable once committed)
-tests/             host tests that run the real core firmware against the evidence
-tools/             sync_core.py, check_repo.py
-```
+## Is it really random?
 
-## Building the firmware
+Don't take our word for it: the raw data is [in this repo](evidence/), and you can check it yourself.
 
-Open the sketch for your board in the Arduino IDE and flash it as described in that board's README:
+In a 23-day test of one setup, NIST's SP 800-90B tool estimated about **0.83 bits of entropy per raw bit**. At that rate, the 512 bits collected hold about 424 bits of entropy, and a 24-word phrase needs 256.
 
-| Board | Sketch | Library |
-|---|---|---|
-| Entropy32 | `entropy32/firmware/entropy32/entropy32.ino` | LiquidCrystal I2C (Frank de Brabander) |
-| Entropy32 Plus | `entropy32_plus/firmware/entropy32_plus/entropy32_plus.ino` | U8g2 (olikraus) |
-| Entropy32 Recorder | `recorder/firmware/entropy32_recorder/entropy32_recorder.ino` | — |
+That's one Geiger counter and one source, not a certification. The sample was also one bit short of the size NIST asks for, and the restart tests haven't been run. See the [full results and limits](entropy32_plus/README.md#health-tests-and-entropy-assessment).
 
-Each sketch folder is self-contained, so it builds straight from the IDE. CI builds all three with arduino-cli 1.6.0, Arduino AVR core 1.8.7, U8g2 2.36.19 and LiquidCrystal I2C 1.1.2, for an ATmega328P with the old Nano bootloader profile (`arduino:avr:nano:cpu=atmega328old`).
+## Before you use it for real money
 
-## Changing the code
+> [!WARNING]
+> This is a hobby project and hasn't been independently audited. Review the code, test your own entropy source, and don't trust significant funds to this or any other seed generator without an independent audit.
 
-- **Shared firmware:** edit `core/`, never the copies inside the sketch folders, then run `python tools/sync_core.py` and commit the updated copies. (The Arduino IDE only compiles files in a sketch's own folder, so each sketch carries a copy; CI fails if any copy differs from `core/`.)
-- **Before committing:** run `python tools/check_repo.py`. It checks the copies are in sync, the wordlist is the official BIP39 list and regenerates identically, runs the host tests (they need `g++` or `clang++`) and re-verifies every evidence package. The host tests feed each package's recorded pulse timestamps through the firmware's own `geigerISR()` and require exactly the bits in the package.
-- **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs those checks and compiles all three sketches on every push and pull request. A sketch that no longer fits in flash fails the build.
+## Get involved
 
-## History
+Built one, found a bug or want to change something? See [CONTRIBUTING.md](CONTRIBUTING.md). For security problems, see [SECURITY.md](SECURITY.md).
 
-This repository brings together what used to be three separate repositories: [Entropy32](https://github.com/captainchapster/Entropy32-DIP-archive), Entropy32 Plus (this repository, formerly `Entropy32-Plus`) and [Entropy32-Recorder](https://github.com/captainchapster/Entropy32-Recorder). The old ones are archived, read-only, so existing links into them keep working. All three histories were imported intact: every commit keeps its original hash, so a commit referenced anywhere (including the hashes pinned in the evidence packages) still resolves here.
-
-## Disclaimer
-
-This is a hobbyist/educational project. If you use it to generate a real Bitcoin seed phrase, understand the risks: verify the entropy quality yourself, review the code, and never trust a seed-generating device (this one included) with significant funds without independent auditing.
-
-## Licenses
-
-- Firmware and software: [MIT](LICENSE).
-- Hardware: [CERN-OHL-S v2](LICENSE-HARDWARE).
+Firmware and software are [MIT](LICENSE) licensed. Hardware is [CERN-OHL-S v2](LICENSE-HARDWARE).
